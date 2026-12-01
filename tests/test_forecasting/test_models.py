@@ -171,3 +171,56 @@ def test_unknown_calibration_method_raises(daily_panel) -> None:
     model = LightGBMForecaster(config).fit(train, _TARGET)
     with pytest.raises(ValueError):
         model.calibrate(calib, _TARGET, method="bogus")
+
+
+def test_fit_applies_configured_calibration(daily_panel) -> None:
+    # calibrate_intervals=True must calibrate inside fit(), with the configured
+    # method, holding out the last calibration_days after an embargo gap.
+    config = ForecastConfig(
+        targets=[_TARGET], horizon_days=2, lags=[1, 2, 7],
+        calibrate_intervals=True, calibration_method="mondrian",
+        calibration_days=365,
+    )
+    sup = build_supervised_frame(daily_panel, _TARGET, config)
+    model = LightGBMForecaster(config).fit(sup, _TARGET)
+    assert model._conformal_method == "mondrian"
+    assert {s for (_h, s) in model._conformal} >= {-1, 0, 1, 2, 3}
+
+
+def test_fit_without_calibration_setting_is_uncalibrated(daily_panel) -> None:
+    config = ForecastConfig(targets=[_TARGET], horizon_days=2, lags=[1, 2, 7])
+    sup = build_supervised_frame(daily_panel, _TARGET, config)
+    model = LightGBMForecaster(config).fit(sup, _TARGET)
+    assert model._conformal_method == ""
+    assert model._conformal == {}
+
+
+def test_fit_calibrate_argument_overrides_config(daily_panel) -> None:
+    config = ForecastConfig(
+        targets=[_TARGET], horizon_days=2, lags=[1, 2, 7], calibrate_intervals=True
+    )
+    sup = build_supervised_frame(daily_panel, _TARGET, config)
+    model = LightGBMForecaster(config).fit(sup, _TARGET, calibrate=False)
+    assert model._conformal_method == ""
+
+
+def test_fit_too_short_for_calibration_warns_and_skips(daily_panel, caplog) -> None:
+    config = ForecastConfig(
+        targets=[_TARGET], horizon_days=2, lags=[1, 2, 7],
+        calibrate_intervals=True, calibration_days=365,
+    )
+    sup = build_supervised_frame(daily_panel, _TARGET, config)
+    short = sup[sup["date"] < sup["date"].min() + pd.Timedelta(days=300)]
+    with caplog.at_level("WARNING"):
+        model = LightGBMForecaster(config).fit(short, _TARGET)
+    assert model._conformal_method == ""
+    assert "without interval calibration" in caplog.text
+
+
+def test_calibrate_default_method_follows_config(daily_panel) -> None:
+    config = ForecastConfig(
+        targets=[_TARGET], horizon_days=2, lags=[1, 2, 7], calibration_method="constant"
+    )
+    sup, train, calib = _train_calib_split(daily_panel, config)
+    model = LightGBMForecaster(config).fit(train, _TARGET).calibrate(calib, _TARGET)
+    assert model._conformal_method == "constant"

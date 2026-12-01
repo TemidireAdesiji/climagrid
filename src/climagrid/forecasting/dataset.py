@@ -245,6 +245,38 @@ def build_training_panel(
     return panel  # type: ignore[no-any-return]
 
 
+_OBSERVED_COL = "_observed"
+
+
+def _complete_daily_calendar(panel: pd.DataFrame) -> pd.DataFrame:
+    """Reindex each asset to a gap-free daily calendar, sorted by (asset_id, date).
+
+    Days missing from an asset's series are inserted with NaN values (static
+    ``lat``/``lon`` are carried over). A boolean ``_observed`` column marks the
+    rows that were present in ``panel``.
+    """
+    df = panel.copy()
+    df["date"] = pd.to_datetime(df["date"]).dt.normalize()
+    if df.duplicated(["asset_id", "date"]).any():
+        raise ValueError(
+            "Daily panel has more than one row for some (asset_id, date) pairs; "
+            "aggregate to one row per asset per day first."
+        )
+    static = [c for c in ("lat", "lon") if c in df.columns]
+    frames: list[pd.DataFrame] = []
+    for asset_id, group in df.groupby("asset_id", sort=True):
+        group = group.sort_values("date").set_index("date")
+        calendar = pd.date_range(group.index.min(), group.index.max(), freq="D")
+        full = group.reindex(calendar)
+        full.index.name = "date"
+        full[_OBSERVED_COL] = full.index.isin(group.index)
+        full["asset_id"] = asset_id
+        for col in static:
+            full[col] = full[col].ffill().bfill()
+        frames.append(full.reset_index())
+    return pd.concat(frames, ignore_index=True)[[*df.columns, _OBSERVED_COL]]
+
+
 def build_supervised_frame(
     panel: pd.DataFrame,
     target: str,
@@ -263,6 +295,12 @@ def build_supervised_frame(
 
     Targets: ``y_h{h}`` is the target value at ``t + h`` for each horizon.
 
+    Lags, rolling windows and horizons are calendar-day offsets. Missing days
+    in an asset's series (for example a failed fetch) are filled with NaN
+    before shifting, so ``lag_1`` is always the previous calendar day and
+    ``y_h1`` always the next one; a predictor or target that falls on a missing
+    day is NaN. The filler rows are not returned.
+
     Returns one row per (asset, origin date). Early rows have NaN lag/rolling
     predictors and late rows have NaN ``y_h*`` targets; both are retained here
     (LightGBM tolerates NaN predictors; NaN targets are dropped at fit time).
@@ -272,7 +310,7 @@ def build_supervised_frame(
     if panel.empty:
         return panel.copy()  # type: ignore[no-any-return]
 
-    df = panel.sort_values(["asset_id", "date"]).reset_index(drop=True).copy()
+    df = _complete_daily_calendar(panel)
     grouped = df.groupby("asset_id", sort=False)[target]
 
     df["y_t"] = df[target].astype(float)
@@ -292,6 +330,10 @@ def build_supervised_frame(
 
     for h in range(1, config.horizon_days + 1):
         df[f"y_h{h}"] = grouped.shift(-h)
+
+    # Drop the calendar-filler rows: they only exist so that the row-based
+    # shifts and rolling windows above line up with calendar days.
+    df = df[df.pop(_OBSERVED_COL)].reset_index(drop=True)
 
     keep: list[str] = ["asset_id", "date", target]
     keep += predictor_columns(config)

@@ -137,7 +137,9 @@ The U.S. Department of Agriculture's Natural Resources Conservation Service (NRC
 
 **Module:** `climagrid.sources.usfs_wfigs.WfigsAdapter`
 
-The National Interagency Fire Center (NIFC) Wildland Fire Incident Geospatial Service (WFIGS) provides near-real-time wildfire perimeters as GeoJSON polygons.
+The National Interagency Fire Center (NIFC) Wildland Fire Incident Geospatial Service (WFIGS) provides wildfire perimeters as GeoJSON polygons. climagrid queries the full-history perimeter layer (records from 2016 onward, updated daily) and keeps fires that were burning during the requested time range. Records with no containment date are kept only if discovered within `max_uncontained_days` (default 180) before the start of the range.
+
+If the request fails, `climagrid.run()` warns and the wildfire columns are NaN, not zero: missing data is not treated as evidence of low risk.
 
 | Property | Value |
 |----------|-------|
@@ -151,7 +153,7 @@ The National Interagency Fire Center (NIFC) Wildland Fire Incident Geospatial Se
 | Column | Units | Description |
 |--------|-------|-------------|
 | `wfigs_nearest_fire_km` | km | Distance to nearest active fire perimeter edge |
-| `wfigs_fire_active` | bool | Any active fire within 50 km |
+| `wfigs_fire_active` | bool | Nearest fire was uncontained at the end of the period |
 | `wfigs_fire_area_ha` | ha | Area of nearest active fire |
 
 **Best for:** Western U.S. cooperatives, transmission lines traversing WUI (wildland-urban interface) terrain, rapid situational awareness during red-flag conditions.

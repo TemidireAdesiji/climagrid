@@ -58,12 +58,21 @@ def rank_assets(df: pd.DataFrame) -> pd.DataFrame:
 
     pct = summary[feat_cols].rank(pct=True)
     summary["priority_score"] = pct.max(axis=1).round(4)
-    dominant = pct.idxmax(axis=1)
-    summary["dominant_hazard"] = dominant.map(lambda c: _FEATURE_INFO[c][0])
-    summary["dominant_standard"] = dominant.map(lambda c: _FEATURE_INFO[c][1])
+    # Pick the dominant feature once, skipping missing values, and use that same
+    # position for the hazard name and its value so the two always agree.
+    pct_matrix = pct.to_numpy(dtype=float)
+    has_any = ~np.isnan(pct_matrix).all(axis=1)
+    best = np.where(np.isnan(pct_matrix), -np.inf, pct_matrix).argmax(axis=1)
+    dominant_pos = np.where(has_any, best, -1)
+    no_info = ("n/a", "n/a")
+    info = [_FEATURE_INFO[feat_cols[i]] if i >= 0 else no_info for i in dominant_pos]
+    summary["dominant_hazard"] = [label for label, _ in info]
+    summary["dominant_standard"] = [standard for _, standard in info]
     feat_matrix = summary[feat_cols].to_numpy(dtype=float)
-    dominant_pos = pct.to_numpy().argmax(axis=1)
-    summary["dominant_value"] = np.round(feat_matrix[np.arange(len(summary)), dominant_pos], 4)
+    values = np.full(len(summary), np.nan)
+    rows = np.flatnonzero(has_any)
+    values[rows] = feat_matrix[rows, dominant_pos[rows]]
+    summary["dominant_value"] = np.round(values, 4)
 
     summary = summary.sort_values("priority_score", ascending=False).reset_index(drop=True)
     summary.insert(0, "rank", range(1, len(summary) + 1))
