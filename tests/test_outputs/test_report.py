@@ -80,3 +80,28 @@ class TestReportRendering:
         result = generate_report(_sample_df(), out, title="Smoke Test", top_n=5)
         assert result == out
         assert out.exists() and out.stat().st_size > 1000
+
+
+def test_dominant_value_matches_dominant_hazard_with_missing_values():
+    # Asset x has the highest thermal aging but no ice loading value. The
+    # reported value must be its thermal aging value, not NaN.
+    df = pd.DataFrame({
+        "asset_id": ["x", "y", "z"],
+        "feat_thermal_aging_factor": [5.0, 1.0, 2.0],
+        "feat_ice_loading_risk": [float("nan"), 0.1, 0.2],
+    })
+    ranked = rank_assets(df).set_index("asset_id")
+    assert ranked.loc["x", "dominant_hazard"] == "Transformer heat aging"
+    assert ranked.loc["x", "dominant_value"] == 5.0
+    assert ranked["dominant_value"].notna().all()
+
+
+def test_asset_with_no_feature_values_is_not_given_a_hazard():
+    df = pd.DataFrame({
+        "asset_id": ["x", "y"],
+        "feat_thermal_aging_factor": [float("nan"), 1.0],
+    })
+    ranked = rank_assets(df).set_index("asset_id")
+    assert ranked.loc["x", "dominant_hazard"] == "n/a"
+    assert pd.isna(ranked.loc["x", "dominant_value"])
+    assert ranked.loc["y", "dominant_value"] == 1.0

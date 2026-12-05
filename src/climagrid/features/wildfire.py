@@ -9,7 +9,7 @@ distribution outages. Key risk pathways:
 - Post-fire debris flow and slope instability damaging underground lines
 
 The score combines:
-1. Distance to nearest active fire perimeter (from USFS WFIGS)
+1. Distance to the nearest fire perimeter boundary (from USFS WFIGS)
 2. Optionally: NOAA HRRR-derived fire weather index (temperature, humidity, wind)
 """
 
@@ -71,7 +71,7 @@ class WildfireProximityScore:
         self._rh_col = rh_col
         self._wind_col = wind_col
 
-    def compute(self, df: pd.DataFrame, fires_df: pd.DataFrame) -> pd.DataFrame:
+    def compute(self, df: pd.DataFrame, fires_df: pd.DataFrame | None) -> pd.DataFrame:
         """
         Add feat_wildfire_proximity column to df.
 
@@ -81,6 +81,10 @@ class WildfireProximityScore:
             Asset-level environmental DataFrame with lat/lon columns.
         fires_df:
             DataFrame returned by WfigsAdapter.fetch() with fire perimeter data.
+            An empty DataFrame means fire data was fetched and no fires were
+            found, which gives a score of 0. ``None`` means fire data is not
+            available (not requested, or the fetch failed); the score is then
+            NaN, because missing data is not evidence of low risk.
 
         Returns
         -------
@@ -90,7 +94,14 @@ class WildfireProximityScore:
         """
         df = df.copy()
 
-        if fires_df.empty or "lat" not in df.columns:
+        if fires_df is None or "lat" not in df.columns:
+            df["feat_wildfire_proximity"] = float("nan")
+            df["wfigs_nearest_fire_km"] = float("nan")
+            df["wfigs_fire_active"] = pd.array([pd.NA] * len(df), dtype="boolean")
+            df["wfigs_fire_area_ha"] = float("nan")
+            return df
+
+        if fires_df.empty:
             df["feat_wildfire_proximity"] = 0.0
             df["wfigs_nearest_fire_km"] = float("inf")
             df["wfigs_fire_active"] = False

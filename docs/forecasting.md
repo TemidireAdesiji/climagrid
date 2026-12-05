@@ -41,7 +41,11 @@ The result is long form, one row per `(asset_id, origin_date, target, horizon_da
 | `target` | Stress feature being forecast |
 | `p10` / `p50` / `p90` | 10th / 50th / 90th percentile forecast |
 
+| `served_model` | `lightgbm` or `persistence` (see below) |
+
 `p50` is the point forecast; `p10`-`p90` is an 80% prediction interval. The quantiles are guaranteed non-decreasing (`p10 <= p50 <= p90`).
+
+When serving from a `manifest.json`, a factor whose `recommendation` is `baseline` (the trained model did not beat persistence by enough on active periods in the backtest) is served by the persistence baseline: `p50` is the latest observed value, and `p10`/`p90` are NaN because persistence has no fitted interval at serve time. Pass `use_recommendation=False` to always serve the saved LightGBM model.
 
 ## Configuration (training)
 
@@ -113,7 +117,10 @@ config = ForecastConfig(
     calibration_days=365,           # hold out a full year, see note below
 )
 # set this on the config you train the model with; it is saved with the model.
+model = LightGBMForecaster(config).fit(supervised_frame, target)
 ```
+
+With `calibrate_intervals=True`, `fit()` holds out the most recent `calibration_days` as the calibration set, fits on the days before it (leaving an embargo gap of `effective_embargo_days`), and applies `calibration_method`. If the data is too short to hold out a calibration window, it logs a warning and fits without calibration. `fit(..., calibrate=False)` turns this off for one call. You can also call `model.calibrate(calibration_frame, target)` yourself; without a `method` argument it uses `config.calibration_method`.
 
 In that run calibration lifted overall coverage to about 0.78, close to target. Three methods are available, trading off marginal vs per-season coverage:
 

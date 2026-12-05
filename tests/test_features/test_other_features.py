@@ -73,6 +73,15 @@ class TestSoilSaturationIndex:
         result = SoilSaturationIndex().compute(df)
         assert result["feat_soil_saturation_index"].iloc[0] <= 1.0
 
+    def test_precipitation_does_not_leak_between_assets(self):
+        """Rain at one asset must not raise the next asset's saturation."""
+        df = pd.DataFrame({
+            "asset_id": ["A", "A", "B", "B"],
+            "nasa_precipitation": [100.0, 100.0, 0.0, 0.0],
+        })
+        result = SoilSaturationIndex().compute(df)
+        assert result["feat_soil_saturation_index"].tolist() == [1.0, 1.0, 0.0, 0.0]
+
 
 # ---------------------------------------------------------------------------
 # ConductorSagIndex

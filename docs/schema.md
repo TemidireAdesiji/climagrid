@@ -78,12 +78,12 @@ SCAN / SNOTEL soil and snowpack sensors.
 
 ## USFS WFIGS columns
 
-Active wildfire perimeter proximity.
+Proximity to fire perimeters that were burning during the requested period. All three columns are NaN (and `wfigs_fire_active` is missing) when fire data was not fetched or the fetch failed.
 
 | Column | Type | Units | Description |
 |--------|------|-------|-------------|
 | `wfigs_nearest_fire_km` | float64 | km | Distance to nearest active fire perimeter edge |
-| `wfigs_fire_active` | bool | n/a | True if any active fire within 50 km |
+| `wfigs_fire_active` | bool | n/a | True if the nearest fire was uncontained at the end of the period |
 | `wfigs_fire_area_ha` | float64 | ha | Area of nearest active fire in hectares |
 
 ---
@@ -99,7 +99,7 @@ Computed by `climagrid.features.*`. Values are dimensionless indices or physical
 | `feat_freeze_thaw_cycles` | float64 | count | n/a | Freeze-thaw transition count over the rolling window |
 | `feat_ice_loading_risk` | float64 | 0-1 | ASCE 7-22 (simplified) | Normalized ice accretion risk (temperature × precipitation × wind composite) |
 | `feat_soil_saturation_index` | float64 | 0-1 | n/a | Normalized soil saturation proxy (0=dry, 1=saturated) |
-| `feat_wildfire_proximity` | float64 | 0-1 | n/a | Normalized fire proximity score (0=no risk, 1=adjacent to active fire) |
+| `feat_wildfire_proximity` | float64 | 0-1 | n/a | Normalized fire proximity score (0=no fire found nearby, 1=at or inside a fire perimeter; NaN when fire data is unavailable) |
 | `feat_conductor_sag_index` | float64 | 0-1 | IEEE 738 (simplified) | Normalized thermal sag index (0=no sag risk, 1=at design maximum) |
 
 ---

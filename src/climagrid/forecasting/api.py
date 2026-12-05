@@ -2,7 +2,9 @@
 High-level forecasting entry point.
 
 ``forecast`` is **load-and-serve only**: it loads one or more previously trained
-and saved models and produces a forward forecast. It never trains. Training
+and saved models and produces a forward forecast. It never trains. When a
+manifest marks a factor's recommendation as ``"baseline"``, that factor is
+served by the persistence baseline instead of its saved model. Training
 happens offline (the Kaggle training notebook via ``LightGBMForecaster.fit``,
 or ``backtest.evaluate`` / ``history_ablation`` for evaluation), and the saved
 artifacts are what production serves.
@@ -22,9 +24,12 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from climagrid.assets.registry import AssetRegistry
+from climagrid.forecasting.baselines import PersistenceForecaster
+from climagrid.forecasting.config import ForecastConfig
 from climagrid.forecasting.dataset import (
     RunFn,
     build_supervised_frame,
@@ -50,6 +55,35 @@ def _latest_origins(supervised: pd.DataFrame) -> pd.DataFrame:
     """Return the single most recent origin row per asset."""
     latest = supervised.sort_values("date").groupby("asset_id", as_index=False).tail(1)
     return latest  # type: ignore[no-any-return]
+
+
+def _persistence_forecast(
+    origins: pd.DataFrame, target: str, config: ForecastConfig
+) -> pd.DataFrame:
+    """Persistence forecast in the same long form as ``LightGBMForecaster.predict``.
+
+    The median (``p50``) is the origin value for every horizon. Persistence has
+    no fitted error model at serve time, so the other quantile columns are NaN
+    rather than an invented interval.
+    """
+    baseline = PersistenceForecaster(config)
+    q_cols = quantile_column_names(config)
+    blocks: list[pd.DataFrame] = []
+    for h in range(1, config.horizon_days + 1):
+        block = pd.DataFrame(
+            {
+                "asset_id": origins["asset_id"].to_numpy(),
+                "origin_date": origins["date"].to_numpy(),
+                "horizon_day": h,
+                "target": target,
+            }
+        )
+        block["forecast_date"] = block["origin_date"] + pd.to_timedelta(h, unit="D")
+        point = baseline.predict(origins, h)
+        for col in q_cols:
+            block[col] = point if col == "p50" else np.nan
+        blocks.append(block)
+    return pd.concat(blocks, ignore_index=True)
 
 
 def _resolve_models(model: ModelSource) -> list[tuple[LightGBMForecaster, str | None]]:
@@ -84,6 +118,7 @@ def forecast(
     *,
     history_end: datetime | None = None,
     run_fn: RunFn | None = None,
+    use_recommendation: bool = True,
 ) -> pd.DataFrame:
     """
     Forecast asset stress from previously saved model(s). Never trains.
@@ -103,13 +138,21 @@ def forecast(
         since that is all the saved model needs to build its predictors.
     run_fn:
         Injection point for ``climagrid.run`` (used by tests).
+    use_recommendation:
+        If True (default), a factor whose manifest ``recommendation`` is
+        ``"baseline"`` (the trained model did not beat persistence by enough in
+        the backtest) is served by the persistence baseline instead of the
+        saved LightGBM model. Its ``p50`` is the latest observed value and its
+        other quantile columns are NaN. If False, the saved LightGBM model is
+        always served.
 
     Returns
     -------
     pd.DataFrame
         Long form: one row per (asset_id, origin_date, target, horizon_day)
         with ``forecast_date``, the quantile columns (``p10``/``p50``/``p90``),
-        and a ``recommendation`` confidence flag when served from a manifest.
+        ``served_model`` (``"lightgbm"`` or ``"persistence"``), and the manifest
+        ``recommendation`` when served from a manifest.
         Empty if no recent data could be fetched.
     """
     registry = assets if isinstance(assets, AssetRegistry) else AssetRegistry(assets)
@@ -145,7 +188,13 @@ def forecast(
         supervised = build_supervised_frame(panel, target, forecaster._config)
         if supervised.empty:
             continue
-        preds = forecaster.predict(_latest_origins(supervised), target)
+        origins = _latest_origins(supervised)
+        if use_recommendation and recommendation == "baseline":
+            preds = _persistence_forecast(origins, target, forecaster._config)
+            preds["served_model"] = "persistence"
+        else:
+            preds = forecaster.predict(origins, target)
+            preds["served_model"] = "lightgbm"
         if preds.empty:
             continue
         if recommendation is not None:
@@ -159,7 +208,11 @@ def forecast(
         ["asset_id", "target", "horizon_day"]
     ).reset_index(drop=True)
 
-    columns = [*_FORECAST_COLUMNS, *quantile_column_names(loaded[0][0]._config)]
+    columns = [
+        *_FORECAST_COLUMNS,
+        *quantile_column_names(loaded[0][0]._config),
+        "served_model",
+    ]
     if "recommendation" in result.columns:
         columns.append("recommendation")
     return result[columns]  # type: ignore[no-any-return]
