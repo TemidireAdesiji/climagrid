@@ -212,7 +212,10 @@ def _to_utc_timestamp(value: Any) -> pd.Timestamp | None:
     if isinstance(value, int | float):
         return pd.Timestamp(value, unit="ms", tz="UTC")
     ts = pd.Timestamp(value)
-    return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+    utc: pd.Timestamp = (
+        ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+    )
+    return utc
 
 
 def _geojson_centroid(geometry: dict) -> tuple[float, float]:
@@ -264,15 +267,13 @@ def compute_proximity(
     if fires_df.empty:
         return float("inf"), False, 0.0
 
-    distances = fires_df.apply(
-        lambda row: _distance_to_fire_km(asset_lat, asset_lon, row),
-        axis=1,
-    )
-    idx_min = distances.idxmin()
-    nearest_km = float(distances[idx_min])
-    active = bool(fires_df.loc[idx_min, "fire_active"])
-    area_ha = float(fires_df.loc[idx_min, "fire_area_ha"])  # type: ignore[arg-type]
-    return nearest_km, active, area_ha
+    distances = [
+        _distance_to_fire_km(asset_lat, asset_lon, row)
+        for _, row in fires_df.iterrows()
+    ]
+    pos = min(range(len(distances)), key=distances.__getitem__)
+    nearest = fires_df.iloc[pos]
+    return float(distances[pos]), bool(nearest["fire_active"]), float(nearest["fire_area_ha"])
 
 
 def _haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
