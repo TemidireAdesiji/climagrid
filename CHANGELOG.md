@@ -7,6 +7,18 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- `ForecastConfig(calibrate_intervals=True, calibration_method=...)` is now applied: `LightGBMForecaster.fit()` holds out the last `calibration_days` (after an embargo gap) and calibrates with the configured method, so `evaluate()` and `history_ablation()` also calibrate. `calibrate()` without a `method` now uses `config.calibration_method` instead of always `"normalized"`. The Kaggle training notebook now relies on `fit()`, so saved models use the configured (Mondrian by default) calibration.
+- `build_supervised_frame` now uses calendar-day offsets: missing days are filled before computing lags, rolling windows and horizon targets, so a gap in the data no longer makes a later day count as the next day.
+- The precipitation-based soil saturation index is accumulated per asset, so one asset's rainfall no longer carries into the next asset's rows.
+- Wildfire: WFIGS fire data is no longer passed to the asset joiner (which raised an error whenever fires were returned). The adapter queries the full-history perimeter layer filtered to the requested dates, measures distance to the nearest perimeter boundary (0 inside a perimeter) instead of the centroid, and pages through large results. A failed request now raises (and `run()` warns) and the wildfire feature is NaN when fire data is unavailable, instead of reporting zero risk.
+- `rank_assets` reports the value of the same feature it names as the dominant hazard when some features are missing (previously the value could be NaN).
+
+### Changed
+- `climagrid.forecast()` serves the persistence baseline for factors whose manifest recommendation is `"baseline"` (opt out with `use_recommendation=False`), and adds a `served_model` column.
+
 ## [0.3.0] - 2026-06-17
 
 ### Added

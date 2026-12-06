@@ -65,16 +65,80 @@ class LightGBMForecaster:
         self._conformal_scale: dict[tuple[int, int], float] = {}
         self._conformal_method: str = ""
 
-    def fit(self, frame: pd.DataFrame, target: str) -> LightGBMForecaster:
+    def fit(
+        self,
+        frame: pd.DataFrame,
+        target: str,
+        *,
+        calibrate: bool | None = None,
+    ) -> LightGBMForecaster:
         """
         Train one LGBMRegressor per (horizon, quantile).
 
         Rows whose ``y_h{h}`` target is NaN (the tail of each asset's series)
         are dropped per horizon. NaN predictors in early rows are kept;
         LightGBM handles them natively.
+
+        calibrate:
+            Whether to conformally calibrate the intervals as part of fitting.
+            ``None`` (default) follows ``config.calibrate_intervals``. When
+            calibrating, the most recent ``config.calibration_days`` of
+            ``frame`` are held out as the calibration set, the models are fit on
+            the rows before it (minus an embargo gap of
+            ``config.effective_embargo_days``), and :meth:`calibrate` is applied
+            with ``config.calibration_method``. If ``frame`` is too short to
+            hold out a calibration window, a warning is logged and the model is
+            fit on all rows without calibration.
         """
+        if calibrate is None:
+            calibrate = self._config.calibrate_intervals
+        self._reset_conformal()
+        if calibrate:
+            split = self._calibration_split(frame)
+            if split is not None:
+                train, calib = split
+                self._fit_models(train, target)
+                return self.calibrate(calib, target)
+            logger.warning(
+                "Not enough history to hold out %d calibration days plus a %d-day "
+                "embargo; fitting without interval calibration.",
+                self._config.calibration_days,
+                self._config.effective_embargo_days,
+            )
+        return self._fit_models(frame, target)
+
+    def _reset_conformal(self) -> None:
+        self._conformal = {}
+        self._conformal_scale = {}
+        self._conformal_method = ""
+
+    def _calibration_split(
+        self, frame: pd.DataFrame
+    ) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+        """Split ``frame`` into (train, calibration) by date, or None if too short.
+
+        The calibration set is the last ``calibration_days`` distinct dates. The
+        training set ends ``effective_embargo_days`` before it, so no training
+        target window overlaps the calibration period.
+        """
+        dates = pd.DatetimeIndex(pd.to_datetime(frame["date"]).unique()).sort_values()
+        n_calib = self._config.calibration_days
+        embargo = pd.Timedelta(days=self._config.effective_embargo_days)
+        if len(dates) <= n_calib:
+            return None
+        calib_start = dates[-n_calib]
+        train_cut = calib_start - embargo
+        train = frame[frame["date"] < train_cut]
+        calib = frame[frame["date"] >= calib_start]
+        if train.empty or calib.empty:
+            return None
+        return train, calib
+
+    def _fit_models(self, frame: pd.DataFrame, target: str) -> LightGBMForecaster:
+        """Fit the per-(horizon, quantile) models on ``frame`` (no calibration)."""
         lightgbm = _import_lightgbm()
         self._target = target
+        self._models = {}
         x_all = frame[self._predictors]
 
         for h in range(1, self._config.horizon_days + 1):
@@ -114,7 +178,7 @@ class LightGBMForecaster:
         frame: pd.DataFrame,
         target: str | None = None,
         *,
-        method: str = "normalized",
+        method: str | None = None,
     ) -> LightGBMForecaster:
         """
         Conformalize the outer prediction interval (Romano et al. 2019, CQR).
@@ -127,7 +191,8 @@ class LightGBMForecaster:
         ``ceil((n + 1) * level) / n`` empirical quantile; predict() widens by Q.
 
         method:
-            ``"normalized"`` (default) scales the score by the model's own
+            ``None`` (default) uses ``config.calibration_method``.
+            ``"normalized"`` scales the score by the model's own
             interval width ``(p_hi - p_lo) + c`` so the widening adapts to local
             uncertainty. ``"constant"`` applies a single additive ``Q`` per
             horizon (marginal coverage only). ``"mondrian"`` fits a separate
@@ -138,6 +203,8 @@ class LightGBMForecaster:
         """
         if not self._models:
             raise RuntimeError("LightGBMForecaster.calibrate called before fit.")
+        if method is None:
+            method = self._config.calibration_method
         if method not in {"constant", "normalized", "mondrian"}:
             raise ValueError(f"Unknown calibration method: {method!r}")
         quantiles = self._config.quantiles
@@ -145,8 +212,7 @@ class LightGBMForecaster:
         level = q_hi - q_lo
         x_all = frame[self._predictors]
 
-        self._conformal = {}
-        self._conformal_scale = {}
+        self._reset_conformal()
         self._conformal_method = method
 
         def _emp_quantile(scores: np.ndarray) -> float:

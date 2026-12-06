@@ -139,3 +139,25 @@ def test_rolling_mean_excludes_current_row(daily_panel) -> None:
     one = sup[sup["asset_id"] == "TX-001"].sort_values("date").reset_index(drop=True)
     # The first row has no prior history -> rolling mean is NaN.
     assert np.isnan(one["rollmean_7"].iloc[0])
+
+
+def test_supervised_frame_uses_calendar_days_across_gaps() -> None:
+    # Jan 2 and Jan 3 are missing. Jan 4 is three days after Jan 1, so it must
+    # not be used as Jan 1's one-day-ahead target or as Jan 4's one-day lag.
+    config = ForecastConfig(targets=[_TARGET], horizon_days=1, lags=[1, 3])
+    panel = pd.DataFrame({
+        "asset_id": "a",
+        "date": pd.to_datetime(["2024-01-01", "2024-01-04", "2024-01-05"]),
+        "lat": 0.0,
+        "lon": 0.0,
+        _TARGET: [1.0, 4.0, 5.0],
+    })
+    sup = build_supervised_frame(panel, _TARGET, config).set_index("date")
+
+    # Only the observed days are returned.
+    assert list(sup.index) == list(panel["date"])
+    assert np.isnan(sup.loc["2024-01-01", "y_h1"])
+    assert np.isnan(sup.loc["2024-01-04", "lag_1"])
+    assert sup.loc["2024-01-04", "lag_3"] == 1.0
+    assert sup.loc["2024-01-04", "y_h1"] == 5.0
+    assert sup.loc["2024-01-05", "lag_1"] == 4.0

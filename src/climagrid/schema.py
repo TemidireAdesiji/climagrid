@@ -92,7 +92,7 @@ USDA_NRCS_COLUMNS: list[ColumnSpec] = [
 
 USFS_WFIGS_COLUMNS: list[ColumnSpec] = [
     ColumnSpec(name="wfigs_nearest_fire_km",      dtype="float64", units="km",  description="Distance to nearest active fire perimeter edge", source="usfs_wfigs"),
-    ColumnSpec(name="wfigs_fire_active",          dtype="bool",    units="n/a",   description="True if any active fire within 50 km",           source="usfs_wfigs"),
+    ColumnSpec(name="wfigs_fire_active",          dtype="bool",    units="n/a",   description="True if the nearest fire was uncontained at the end of the period", source="usfs_wfigs"),
     ColumnSpec(name="wfigs_fire_area_ha",         dtype="float64", units="ha",  description="Area of nearest active fire in hectares",         source="usfs_wfigs"),
 ]
 

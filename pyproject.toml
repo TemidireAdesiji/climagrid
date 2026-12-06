@@ -117,7 +117,9 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = ["E501"]
 
 [tool.mypy]
-python_version = "3.10"
+# No fixed python_version: each CI job checks against its own interpreter.
+# Forcing 3.10 makes mypy ignore pandas-stubs 3.x (which needs Python >= 3.11)
+# on the 3.11 and 3.12 jobs, so every pandas call is typed as Any.
 strict = false
 warn_return_any = true
 warn_unused_configs = true

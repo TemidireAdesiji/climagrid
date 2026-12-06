@@ -84,7 +84,16 @@ class SoilSaturationIndex:
             )
             if precip_col is not None:
                 precip = df[precip_col].fillna(0.0)
-                cumulative = precip.rolling(self._rolling_window_h, min_periods=1).sum()
+                if "asset_id" in df.columns:
+                    # Accumulate per asset so one asset's rain never carries
+                    # into the next asset's rows.
+                    cumulative = precip.groupby(df["asset_id"], sort=False).transform(
+                        lambda s: s.rolling(self._rolling_window_h, min_periods=1).sum()
+                    )
+                else:
+                    cumulative = precip.rolling(
+                        self._rolling_window_h, min_periods=1
+                    ).sum()
                 df["feat_soil_saturation_index"] = np.clip(
                     cumulative / self._precip_saturation_mm, 0.0, 1.0
                 )

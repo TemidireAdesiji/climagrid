@@ -47,3 +47,9 @@ class TestWildfireProximityScore:
         score_with = wps_with.compute(hot_df, nearby_fires_df)["feat_wildfire_proximity"].mean()
         score_without = wps_without.compute(hot_df, nearby_fires_df)["feat_wildfire_proximity"].mean()
         assert score_with >= score_without
+
+    def test_unavailable_fire_data_gives_nan_not_zero(self, asset_env_df):
+        """No fire data (None) is unknown risk, not zero risk."""
+        result = WildfireProximityScore().compute(asset_env_df, None)
+        assert result["feat_wildfire_proximity"].isna().all()
+        assert result["wfigs_nearest_fire_km"].isna().all()

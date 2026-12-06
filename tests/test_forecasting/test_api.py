@@ -74,6 +74,7 @@ def test_forecast_from_manifest_dir_adds_recommendation(
     assert not result.empty
     assert "recommendation" in result.columns
     assert (result["recommendation"] == "lightgbm").all()
+    assert (result["served_model"] == "lightgbm").all()
 
 
 def test_forecast_empty_when_no_recent_data(
@@ -94,3 +95,52 @@ def test_forecast_empty_when_no_recent_data(
 def test_forecast_missing_manifest_raises(two_asset_csv, tmp_path) -> None:
     with pytest.raises(FileNotFoundError):
         forecast(two_asset_csv, tmp_path)  # empty dir, no manifest.json
+
+
+def _write_manifest(tmp_path, recommendation: str) -> None:
+    manifest = {
+        "factors": [_TARGET],
+        "horizon_days": 2,
+        "min_inference_history_days": 30,
+        "per_factor": {
+            _TARGET: {
+                "history_years": 10,
+                "model_file": "model_x.joblib",
+                "recommendation": recommendation,
+            }
+        },
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+
+
+def test_forecast_serves_persistence_when_recommendation_is_baseline(
+    daily_panel, two_asset_csv, mock_run_fn, tmp_path
+) -> None:
+    pytest.importorskip("lightgbm")
+    _train_and_save(daily_panel, tmp_path, name="model_x.joblib")
+    _write_manifest(tmp_path, "baseline")
+
+    result = forecast(two_asset_csv, tmp_path, history_end=_END, run_fn=mock_run_fn)
+
+    assert not result.empty
+    assert (result["served_model"] == "persistence").all()
+    # Persistence: the same median for every horizon of an asset, no interval.
+    assert (result.groupby("asset_id")["p50"].nunique() == 1).all()
+    assert result["p10"].isna().all()
+    assert result["p90"].isna().all()
+
+
+def test_forecast_can_ignore_recommendation(
+    daily_panel, two_asset_csv, mock_run_fn, tmp_path
+) -> None:
+    pytest.importorskip("lightgbm")
+    _train_and_save(daily_panel, tmp_path, name="model_x.joblib")
+    _write_manifest(tmp_path, "baseline")
+
+    result = forecast(
+        two_asset_csv, tmp_path, history_end=_END, run_fn=mock_run_fn,
+        use_recommendation=False,
+    )
+
+    assert (result["served_model"] == "lightgbm").all()
+    assert result["p10"].notna().all()

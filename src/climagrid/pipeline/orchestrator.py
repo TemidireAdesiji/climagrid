@@ -144,7 +144,10 @@ def run(
     # Fetch from each source and merge
     env_frames: list[pd.DataFrame] = []
     joiner = AssetEnvironmentJoiner(max_distance_km=max_join_distance_km)
-    fires_raw: pd.DataFrame = pd.DataFrame()  # kept separate for wildfire feature
+    # WFIGS fire perimeters are kept separate for the wildfire feature. None means
+    # no fire data is available (not requested, or the fetch failed), which the
+    # feature reports as NaN rather than as zero risk.
+    fires_raw: pd.DataFrame | None = None
 
     for source_name in sources:
         module_path, class_name = _SOURCE_MAP[source_name]
@@ -166,12 +169,15 @@ def run(
             )
             continue
 
-        if raw.empty:
-            continue
-
-        # Keep WFIGS fire perimeters unjoined so the wildfire feature can use them
+        # WFIGS returns one row per fire (not a lat/lon time series), so it is
+        # not joined to assets; the wildfire feature measures distances from it.
+        # An empty result here means the query succeeded and found no fires.
         if source_name == "usfs_wfigs":
             fires_raw = raw
+            continue
+
+        if raw.empty:
+            continue
 
         joined = joiner.join(assets, raw)
         env_frames.append(joined)

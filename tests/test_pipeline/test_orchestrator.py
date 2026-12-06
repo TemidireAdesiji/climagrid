@@ -15,6 +15,30 @@ import climagrid
 from climagrid.pipeline.orchestrator import _FEATURE_MAP, _SOURCE_MAP, run
 from climagrid.sources.base import BaseEnvironmentalSource
 from climagrid.sources.nasa_power import _BASE_URL as _NASA_URL
+from climagrid.sources.usfs_wfigs import _PERIMETERS_URL as _WFIGS_URL
+
+# One uncontained fire whose perimeter lies about 5 km north of asset 31.55, -97.15.
+_WFIGS_FIRE = {
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "properties": {
+                "OBJECTID": 1,
+                "poly_GISAcres": 500.0,
+                "attr_FireDiscoveryDateTime": 1720951200000,
+                "attr_ContainmentDateTime": None,
+            },
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [-97.20, 31.60], [-97.10, 31.60], [-97.10, 31.70],
+                    [-97.20, 31.70], [-97.20, 31.60],
+                ]],
+            },
+        }
+    ],
+}
 
 
 # Reuse the NASA POWER mock fixture pattern from test_nasa_power.py
@@ -267,14 +291,56 @@ class TestOrchestratorDispatch:
         assert not result.empty
         assert "nasa_temperature_2m" in result.columns
 
-    def test_wfigs_source_is_passed_through(self, monkeypatch, tmp_assets_csv):
-        # The usfs_wfigs branch stashes raw fire data separately (line 174).
-        _register_fakes(monkeypatch)
-        monkeypatch.setitem(
-            _SOURCE_MAP, "usfs_wfigs", ("climagrid_fake_sources", "_FakeGridAdapter")
+    @resp_mock.activate
+    def test_wfigs_fires_are_not_joined_and_feed_wildfire(self, tmp_assets_csv):
+        # Uses the real WFIGS adapter and its real output schema (one row per
+        # fire, no lat/lon/timestamp columns). Regression test: passing that
+        # frame to the asset joiner used to raise ValueError.
+        resp_mock.add(resp_mock.GET, _NASA_URL, json=_nasa_mock_payload(), status=200)
+        resp_mock.add(resp_mock.GET, _WFIGS_URL, json=_WFIGS_FIRE, status=200)
+        result = run(
+            tmp_assets_csv, _START, _END,
+            sources=["nasa_power", "usfs_wfigs"], features=["wildfire"],
         )
-        result = run(tmp_assets_csv, _START, _END, sources=["usfs_wfigs"], features=[])
-        assert "fakegrid_value" in result.columns
+        assert not result.empty
+        assert not any(c.startswith("fire_") for c in result.columns)
+        assert result["feat_wildfire_proximity"].notna().all()
+        assert (result["feat_wildfire_proximity"] > 0).any()
+
+    @resp_mock.activate
+    def test_failed_wfigs_fetch_gives_nan_not_zero(self, tmp_assets_csv):
+        # A failed wildfire request means "unknown", not "no risk".
+        resp_mock.add(resp_mock.GET, _NASA_URL, json=_nasa_mock_payload(), status=200)
+        resp_mock.add(resp_mock.GET, _WFIGS_URL, status=500)
+        with pytest.warns(UserWarning, match="usfs_wfigs"):
+            result = run(
+                tmp_assets_csv, _START, _END,
+                sources=["nasa_power", "usfs_wfigs"], features=["wildfire"],
+            )
+        assert not result.empty
+        assert result["feat_wildfire_proximity"].isna().all()
+
+    @resp_mock.activate
+    def test_empty_wfigs_result_gives_zero(self, tmp_assets_csv):
+        # A successful query with no fires is genuine evidence of no nearby fire.
+        resp_mock.add(resp_mock.GET, _NASA_URL, json=_nasa_mock_payload(), status=200)
+        resp_mock.add(
+            resp_mock.GET, _WFIGS_URL,
+            json={"type": "FeatureCollection", "features": []}, status=200,
+        )
+        result = run(
+            tmp_assets_csv, _START, _END,
+            sources=["nasa_power", "usfs_wfigs"], features=["wildfire"],
+        )
+        assert (result["feat_wildfire_proximity"] == 0.0).all()
+
+    @resp_mock.activate
+    def test_wildfire_without_wfigs_source_is_nan(self, tmp_assets_csv):
+        resp_mock.add(resp_mock.GET, _NASA_URL, json=_nasa_mock_payload(), status=200)
+        result = run(
+            tmp_assets_csv, _START, _END, sources=["nasa_power"], features=["wildfire"]
+        )
+        assert result["feat_wildfire_proximity"].isna().all()
 
     def test_failing_feature_is_skipped_with_warning(self, monkeypatch, tmp_assets_csv):
         # A feature whose compute() raises is warned and skipped (lines 201-202),
