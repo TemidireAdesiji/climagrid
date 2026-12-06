@@ -40,6 +40,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+operations = [
+    "fastapi>=0.115.12",
+    "uvicorn>=0.34",
+    "python-multipart>=0.0.20",
+]
 noaa-nwp = [
     "herbie-data>=2024.3",
     "cfgrib>=0.9",
@@ -97,12 +102,16 @@ docs = [
 
 [project.scripts]
 climagrid = "climagrid.cli:main"
+climagrid-dashboard = "climagrid.operations.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/TemidireAdesiji/climagrid"
 Documentation = "https://climagrid.readthedocs.io"
 Repository = "https://github.com/TemidireAdesiji/climagrid"
 Issues = "https://github.com/TemidireAdesiji/climagrid/issues"
+
+[tool.hatch.build]
+artifacts = ["/src/climagrid/operations/static/**"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/climagrid"]

@@ -1,0 +1,335 @@
+"""Same-origin HTTP interface for a locally hosted operations workspace."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+from typing import Annotated, Literal
+
+import requests
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from climagrid.sources.nasa_power import NasaPowerAdapter
+
+from .cartography import RasterBasemap
+from .imports import (
+    ALIASES,
+    ASSET_TEMPLATE,
+    MAX_FILE_BYTES,
+    WEATHER_TEMPLATE,
+    ImportProblem,
+    parse_upload,
+)
+from .reports import csv_report, html_report, pdf_renderer
+from .store import WorkspaceChanged, WorkspaceStore
+
+Mode = Literal["demo", "utility"]
+COOKIE = "climagrid_workspace"
+# A file plus room for the multipart envelope. Reject oversized bodies before parsing.
+MAX_BODY = MAX_FILE_BYTES + 65536
+
+
+class Selection(BaseModel):
+    mode: Mode
+
+
+class Inspection(BaseModel):
+    asset_id: str = Field(min_length=1, max_length=128)
+    status: Literal["open", "scheduled", "complete"]
+    note: str = Field(max_length=4000)
+    planned_date: date | None = None
+    mode: Mode
+    previous_update: str | None
+
+
+class PublicWeather(BaseModel):
+    asset_id: str = Field(min_length=1, max_length=128)
+    end_date: date
+
+
+def find_frontend() -> Path:
+    return Path(__file__).parent / "static"
+
+
+def create_app(
+    directory: Path,
+    static_dir: Path | None = None,
+    *,
+    local_workspace: bool = False,
+    basemap_path: Path | None = None,
+) -> FastAPI:
+    if basemap_path and not local_workspace:
+        raise ValueError(
+            "--basemap requires --local-workspace on a trusted workstation."
+        )
+    basemap = RasterBasemap(basemap_path) if basemap_path else None
+    store = WorkspaceStore(directory)
+
+    def payload(key: str, mode: Mode | None = None) -> dict:
+        snapshot = store.snapshot(key, mode)
+        return {
+            **snapshot,
+            "basemap": basemap.info
+            if basemap and snapshot["mode"] == "utility"
+            else None,
+            "pdf_available": pdf_renderer() is not None,
+            "storage_mode": "workstation" if local_workspace else "browser",
+        }
+
+    app = FastAPI(
+        title="ClimaGrid Operations", docs_url=None, redoc_url=None, openapi_url=None
+    )
+
+    if local_workspace:
+        app.add_middleware(
+            TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"]
+        )
+
+    @app.middleware("http")
+    async def boundaries(request: Request, call_next):
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            # No cross-origin API and no browser-simple mutation requests. This
+            # also protects localhost when a different web page submits a form.
+            if request.headers.get("x-climagrid-request") != "workspace":
+                return JSONResponse(
+                    {"detail": "Open this action in the ClimaGrid workspace."}, 403
+                )
+            length = request.headers.get("content-length", "")
+            if not length.isdigit() or int(length) > MAX_BODY:
+                return JSONResponse(
+                    {
+                        "detail": "Requests require a length and a file of 2 MiB or less."
+                    },
+                    413,
+                )
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = (
+            "geolocation=(), microphone=(), camera=()"
+        )
+        # Allow hosting inside the authenticated Cloud preview. API responses
+        # remain same-origin and are excluded from shared caches.
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
+            "object-src 'none'; base-uri 'none'; form-action 'self'"
+        )
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(ImportProblem)
+    async def invalid_import(_request: Request, exc: ImportProblem):
+        return JSONResponse({"detail": str(exc)}, 422)
+
+    @app.exception_handler(WorkspaceChanged)
+    async def stale_edit(_request: Request, _exc: WorkspaceChanged):
+        return JSONResponse(
+            {
+                "detail": "This workspace changed in another tab. Reload to see the latest records before saving."
+            },
+            409,
+        )
+
+    def session(request: Request, response: Response) -> str:
+        if local_workspace:
+            return store.local_session()
+        key, token = store.session(request.cookies.get(COOKIE))
+        if token:
+            response.set_cookie(
+                COOKIE,
+                token,
+                httponly=True,
+                samesite="lax",
+                secure=request.url.scheme == "https",
+                path="/",
+                max_age=60 * 60 * 24 * 365,
+            )
+        return key
+
+    if basemap:
+
+        @app.get("/api/basemap/{z}/{x}/{y}")
+        def map_tile(z: int, x: int, y: int):
+            assert basemap is not None
+            tile = basemap.tile(z, x, y)
+            return (
+                Response(tile, media_type=basemap.media)
+                if tile
+                else Response(status_code=204)
+            )
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/api/workspace")
+    def workspace(key: str = Depends(session)):
+        return payload(key)
+
+    @app.post("/api/workspace/select")
+    def select(selection: Selection, key: str = Depends(session)):
+        store.select(key, selection.mode)
+        return payload(key, selection.mode)
+
+    @app.get("/api/templates/{kind}.csv")
+    def template(
+        kind: Literal["assets", "weather", "forecast"], key: str = Depends(session)
+    ):
+        text = ASSET_TEMPLATE if kind == "assets" else WEATHER_TEMPLATE
+        if kind == "forecast":
+            text = store.forecast_template(key)
+        return attachment(text, "text/csv", f"climagrid-{kind}-template.csv")
+
+    @app.post("/api/import/{kind}")
+    def upload(
+        kind: Literal["assets", "weather", "forecast"],
+        file: Annotated[UploadFile, File()],
+        key: str = Depends(session),
+    ):
+        rows = parse_upload(
+            file.file.read(MAX_FILE_BYTES + 1), weather=kind != "assets"
+        )
+        store.import_records(key, rows, kind=kind)
+        return payload(key, "utility")
+
+    @app.post("/api/weather/nasa-power")
+    def public_weather(body: PublicWeather, key: str = Depends(session)):
+        snapshot = store.snapshot(key, "utility")
+        target = next(
+            (a for a in snapshot["assets"] if a["asset_id"] == body.asset_id), None
+        )
+        if target is None:
+            raise HTTPException(
+                404, "This asset is no longer in the utility inventory."
+            )
+        today = datetime.now(timezone.utc).date()
+        if not date(2001, 1, 7) <= body.end_date < today:
+            raise ImportProblem(
+                "Choose a completed UTC day from January 7, 2001 onward."
+            )
+        end = datetime.combine(body.end_date, time(23), timezone.utc)
+        start = datetime.combine(
+            body.end_date - timedelta(days=6), time(), timezone.utc
+        )
+        try:
+            frame = NasaPowerAdapter(timeout=18).fetch_point(
+                target["lat"], target["lon"], start, end
+            )
+        except (requests.RequestException, KeyError, ValueError, StopIteration) as exc:
+            raise HTTPException(
+                502,
+                "NASA POWER could not return weather for this period. Try another date or import a weather CSV.",
+            ) from exc
+        measures = [col for col in frame if isinstance(col, str) and col in ALIASES]
+        rows = []
+        for record in frame.to_dict("records"):
+            # NASA POWER reports hourly shortwave energy in Wh/m². For each
+            # one-hour interval its numerical value equals the mean W/m².
+            values = {
+                ALIASES[col]: float(record[col])
+                for col in measures
+                if record[col] == record[col]
+            }
+            if values:
+                rows.append(
+                    {
+                        "asset_id": body.asset_id,
+                        "timestamp": record["timestamp"]
+                        .isoformat()
+                        .replace("+00:00", "Z"),
+                        **values,
+                    }
+                )
+        if not rows:
+            raise ImportProblem(
+                "NASA POWER has no hourly measurements for this location and period yet."
+            )
+        store.import_records(
+            key,
+            rows,
+            kind="weather",
+            source="NASA POWER",
+            expected_location=(body.asset_id, target["lat"], target["lon"]),
+        )
+        return payload(key, "utility")
+
+    @app.patch("/api/inspections")
+    def inspection(body: Inspection, key: str = Depends(session)):
+        if body.status == "scheduled" and body.planned_date is None:
+            raise ImportProblem("Choose a planned inspection date.")
+        try:
+            store.record_inspection(
+                key,
+                body.asset_id,
+                body.status,
+                body.note,
+                body.mode,
+                body.planned_date.isoformat()
+                if body.planned_date and body.status == "scheduled"
+                else None,
+                body.previous_update,
+            )
+        except KeyError as exc:
+            raise HTTPException(404, "Asset not found in this workspace.") from exc
+        return payload(key, body.mode)
+
+    @app.get("/api/reports/maintenance.{extension}")
+    def report(
+        extension: Literal["csv", "html", "pdf"],
+        mode: Mode,
+        scope: Literal["all", "priority", "scheduled"] = "priority",
+        key: str = Depends(session),
+    ):
+        snapshot = store.snapshot(key, mode)
+        stamp = (snapshot["as_of"] or "undated")[:10]
+        filename = f"climagrid-{mode}-{scope}-{stamp}.{extension}"
+        if extension == "csv":
+            return attachment(csv_report(snapshot, scope), "text/csv", filename)
+        brief = html_report(snapshot, scope)
+        if extension == "pdf":
+            renderer = pdf_renderer()
+            if renderer is None:
+                raise HTTPException(
+                    503,
+                    "PDF rendering is unavailable. Download the printable HTML brief.",
+                )
+            return attachment(
+                renderer(string=brief).write_pdf(), "application/pdf", filename
+            )
+        return attachment(brief, "text/html", filename)
+
+    directory_ui = static_dir or find_frontend()
+    if (directory_ui / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=directory_ui, html=True), name="dashboard")
+    else:
+
+        @app.get("/")
+        def build_instructions():
+            return PlainTextResponse(
+                "Build the dashboard from the checkout with npm ci --prefix web and npm run build --prefix web, then restart the server.",
+                status_code=503,
+            )
+
+    return app
+
+
+def attachment(text: str | bytes, mime: str, filename: str) -> Response:
+    return Response(
+        text,
+        media_type=mime,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

@@ -1,0 +1,6 @@
+Regional basemap rendered in Web Mercator. Asset positions and clusters are a separate interactive layer.
+Terrain: Mapzen Terrain Tiles on AWS, USGS 3DEP/National Elevation Dataset in this region. https://registry.opendata.aws/terrain-tiles/ and https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Roads: US Census Bureau TIGERweb Transportation (primary and secondary roads). https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer
+Hydrography: USGS National Hydrography Dataset. https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer
+World reference: Natural Earth 1:50m land, lakes, rivers, administrative boundaries and 1:110m national boundaries. Public domain. https://www.naturalearthdata.com/about/terms-of-use/
+Government cartography and Natural Earth data are public domain. Mapzen terrain combines datasets with source-specific attribution. Relief shading, styling and cartographic selection by ClimaGrid. Detailed regional coverage is limited to central Washington. These maps are for environmental screening.

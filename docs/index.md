@@ -6,6 +6,8 @@ climagrid is an open-source Python toolkit that converts public NOAA, NASA, USDA
 
 Built for rural electric cooperatives and municipal utilities serving approximately 42 million Americans in underserved and high-risk service territories.
 
+Utility engineers and maintenance planners can work in the browser with the [Operations dashboard](operations.md). Start with the sample cooperative or bring an equipment register and local weather observations.
+
 ```{code-block} python
 import climagrid
 from datetime import datetime, timezone
@@ -38,6 +40,7 @@ climagrid handles that translation in one place, under an Apache 2.0 license, wi
 :caption: User Guide
 
 getting_started
+operations
 data_sources
 schema
 forecasting

@@ -71,3 +71,10 @@ climagrid_status_report.pdf
 climagrid_report_nontechnical.pdf
 climagrid_project_status.pdf
 
+
+# Operations dashboard
+web/node_modules/
+web/dist/
+web/test-results/
+web/playwright-report/
+src/climagrid/operations/static/

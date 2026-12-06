@@ -26,6 +26,14 @@
 
 ---
 
+## Operations dashboard
+
+A maintenance planner can open ClimaGrid in a browser, review the territory map, inspect the evidence for an asset and prepare a field brief. The first workspace is a fictional central Washington cooperative with 48 synthetic assets, 30 days of weather history and a seven-day outlook. It works offline.
+
+For a utility pilot, import the equipment register, load public NASA POWER history or upload local measurements, and record inspections under the utility’s own asset IDs. The packaged dashboard runs on a trusted workstation. [Start the operations dashboard](docs/operations.md)
+
+[![ClimaGrid dashboard showing the synthetic Cascade Electric territory, ranked inspection priorities and stress outlook](docs/assets/operations-overview.png)](docs/operations.md)
+
 ## Why this exists
 
 Power outages cost the U.S. economy about **$67 billion every year** on average, according to Oak Ridge National Laboratory. Most of those outages trace back to weather, vegetation, and environmental stress on aging grid equipment: transformers, power lines, and circuit breakers.
@@ -59,6 +67,8 @@ If you serve fewer than 100,000 meters and your weather "data integration" today
 ---
 
 ## Quick start
+
+For the Python API, install the core package:
 
 ```bash
 pip install climagrid
