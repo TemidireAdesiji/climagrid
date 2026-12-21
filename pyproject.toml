@@ -61,7 +61,7 @@ report = [
 ]
 ml = [
     "lightgbm>=4.0",
-    "scikit-learn>=1.3",
+    "scikit-learn>=1.7.2",
     "pyarrow>=14.0",
 ]
 full = [
@@ -83,7 +83,7 @@ dev = [
     "plotext>=5.2",
     "pyarrow>=14.0",
     "hypothesis>=6.0",
-    "scikit-learn>=1.3",
+    "scikit-learn>=1.7.2",
     "pre-commit>=3.5",
     # matplotlib (but not weasyprint) so the report map-rendering tests run in CI.
     # weasyprint needs system libraries (pango/cairo) and stays in [report] only,
