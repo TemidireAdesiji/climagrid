@@ -167,6 +167,8 @@ export function MapView({
     observer.observe(host.current)
     return () => {
       observer.disconnect()
+      // Leaflet can deliver a debounced resize event after removing the map pane.
+      map.off('moveend zoomend', update)
       map.remove()
       mapRef.current = null
     }
