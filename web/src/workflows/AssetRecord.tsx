@@ -336,6 +336,14 @@ export function AssetDetail({
             )}
           </form>
           <section className="wf-detail-section">
+            {data.storage_mode === 'workstation' && !isDemo && (
+              <p className="wf-hint">
+                Completion leaves findings unverified.{' '}
+                <a className="btn" href="#review">
+                  Record a visit in a saved review
+                </a>
+              </p>
+            )}
             <h3>Recent activity</h3>
             {asset.events.length ? (
               <ol className="wf-timeline">

@@ -246,3 +246,38 @@ on refresh. Disable it from the same panel. A change of rule starts a separate
 episode history. Unknown inputs cannot clear an episode. Confirmed clearance
 or expiry closes it. Inspect the affected IDs together because sites sharing
 a cell do not supply independent weather estimates. No email is sent.
+
+### Recording findings and comparing fixed lists
+
+Before saving a review, enter the utility list in rank order, one exact text
+key per line, plus the follow-up hours. Both lists, capacity, tie rule,
+overrides, eligibility, decision and cutoff are immutable. Open that review
+to record visits or append corrections. Status in the daily inspection queue
+is independent. Even a completed task has unknown findings until verified.
+Under actionability/1 use confirmed actionable for a field-confirmed condition
+requiring action under the agreed rubric, and no actionable finding for a
+conclusive negative. Inaccessible, inconclusive, skipped and pending remain
+unknown. The source, category, time, minutes and optional note are local.
+
+The first conclusive visit in [decision, cutoff) after supersession counts
+once per site per list. Evidence available later can change the follow-up
+report, never the order or brief. Each list of size n shows [F/n, (F+U)/n]
+with F confirmed and U unknown, and flags underfill below K. A difference
+is shown only for two nonempty fully verified lists. Review the union and
+outside checks separately. These data alone cannot estimate a territory-wide
+miss rate. **Frozen lists and GIS check** reconciles an exported point copy
+using exact text asset_id. It never imports notes or changes geometry. No
+vendor compatibility certification is implied.
+
+For prespecified studies the local POST /api/reviews design object also accepts
+probabilities (a map from every eligible ID to its nonzero inclusion probability),
+sampled (the realized ID list) for independent Bernoulli sampling, or feeders
+(a map covering every eligible ID) for a complete paired census. Freeze these
+before visits. With complete sampled response, the Horvitz–Thompson estimate
+sums 1/p over sampled positives in the list and divides by actual list size.
+Its design variance estimate sums (1-p)/p² over those positives and divides
+by n². A sparse sample can produce unstable estimates, even above one. Missing
+responses suppress weighting. For complete paired lists with at least ten
+independent feeders overall and five in each list, the exploratory 95% interval
+uses 2,000 paired feeder bootstrap resamples. Establish independence externally
+before providing feeders. Otherwise use descriptive counts and bounds.

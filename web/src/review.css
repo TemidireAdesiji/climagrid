@@ -143,3 +143,19 @@
     width: 100%;
   }
 }
+.yield-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+.yield-grid article {
+  background: #f2f6f6;
+  border-radius: 8px;
+  padding: 14px;
+  border: 0;
+}
+.visit-form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}

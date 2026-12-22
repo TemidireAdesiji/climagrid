@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 
+from climagrid.exchange import reconcile_points
+
 from .archive import Archive
+from .findings import Visit, append, evaluate
+from .imports import MAX_FILE_BYTES
 from .provider import Provider
 from .reports import gust_brief
 from .review import Plan, automatic_watch, disable, freeze
@@ -62,6 +66,28 @@ def register(app: FastAPI, provider: Provider, key: str) -> None:
                 return Archive(db, key).read(uid)
             except ValueError as exc:
                 raise HTTPException(404, "Review unavailable") from exc
+
+    @app.post("/api/reviews/{uid}/reconcile")
+    def reconcile(uid: str, file: UploadFile):
+        return reconcile_points(
+            file.file.read(MAX_FILE_BYTES + 1), load_review(uid)["eligible"]
+        )
+
+    @app.get("/api/reviews/{uid}/findings")
+    def results(uid: str):
+        doc = load_review(uid)
+        with provider.store.connect() as db:
+            return evaluate(Archive(db, key), doc, provider.clock())
+
+    @app.post("/api/reviews/{uid}/findings")
+    def finding(uid: str, visit: Visit):
+        doc = load_review(uid)
+        with provider.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            a = Archive(db, key)
+            now = provider.clock()
+            append(a, doc, visit, now)
+            return evaluate(a, doc, now)
 
     @app.get("/api/reviews/{uid}/brief")
     def brief(uid: str):

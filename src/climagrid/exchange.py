@@ -179,3 +179,49 @@ def exposure_geojson(snapshot: dict) -> str:
         allow_nan=False,
         ensure_ascii=False,
     )
+
+
+def reconcile_points(
+    contents: bytes, eligible: list[str], id_field: str = "asset_id"
+) -> dict:
+    """Audit a returned GIS copy without modifying the register or importing notes."""
+    if len(contents) > MAX_FILE_BYTES:
+        raise ImportProblem("Layer exceeds 2 MiB.")
+    try:
+        layer = json.loads(contents, object_pairs_hook=_unique_fields)
+        if (
+            layer["type"] != "FeatureCollection"
+            or not isinstance(layer["features"], list)
+            or len(layer["features"]) > MAX_ASSETS
+        ):
+            raise ValueError
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ImportProblem(
+            "Expected a point FeatureCollection of up to 1,000 sites."
+        ) from exc
+    seen: set[str] = set()
+    duplicates = set()
+    invalid = []
+    for i, f in enumerate(layer["features"], 1):
+        try:
+            key = f["properties"][id_field]
+            if not isinstance(key, str) or key.strip() != key or not key:
+                raise ValueError
+            point_assets(
+                json.dumps({"type": "FeatureCollection", "features": [f]}).encode(),
+                id_field,
+            )
+        except (ValueError, TypeError, KeyError):
+            invalid.append(i)
+            continue
+        if key in seen:
+            duplicates.add(key)
+        seen.add(key)
+    expected = set(eligible)
+    return dict(
+        matched=sorted((seen & expected) - duplicates),
+        duplicates=sorted(duplicates),
+        invalid_rows=invalid,
+        unmatched=sorted(seen - expected),
+        missing=sorted(expected - seen),
+    )

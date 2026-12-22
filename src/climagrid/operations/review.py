@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, Field
 
 from .archive import Archive, encode, fingerprint
+from .findings import Design
 from .gridpoint import instant, utc, window
 from .imports import ImportProblem
 from .provider import H, candidates, current, policy
@@ -19,6 +20,7 @@ from .store import WorkspaceChanged
 class Plan(BaseModel):
     """Elapsed hours from the decision. Optional whole-hour start for custom windows."""
 
+    design: Design = Field(default_factory=lambda: Design.model_validate({}))
     zone: str = "UTC"
     offset: int = Field(0, ge=0, lt=72)
     hours: int = Field(72, ge=1, le=72)
@@ -254,7 +256,7 @@ def freeze(a: Archive, now: datetime, plan: Plan, *, automatic: bool = False) ->
     if plan.threshold is not None:
         if age is None:
             raise ImportProblem("Configure a maximum source age first.")
-        config = plan.model_dump(exclude={"overrides"})
+        config = plan.model_dump(exclude={"overrides", "design"})
         rule = dict(metric="windGust", unit="m/s", age=age, **config)
         revision = fingerprint(rule)
         a.db.execute(
@@ -283,6 +285,7 @@ def freeze(a: Archive, now: datetime, plan: Plan, *, automatic: bool = False) ->
         eligible,
         excluded,
         revision,
+        design=plan.design.lock(now, eligible, k),
         provider="NWS",
         unit="m/s",
         rows=rows,

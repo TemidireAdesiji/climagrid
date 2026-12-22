@@ -24,3 +24,13 @@ Scale via pytest tests/test_operations/test_provider.py --no-cov -s -q (syntheti
 Acceptance and risks — freeze one decision for the list, map, watch and brief, compare exact like-for-like intervals and protect ties, gaps, age policy and overrides. Test 18 to 23 m/s shared-cell replay, unknowns, DST, clearance and reprint.
 
 D verified. Added review.py, watch/episode tables, local API, provider callback, reports renderer, Shortlist.tsx, MapView integration, Reports link, styles and review tests. pytest tests/test_operations -q --no-cov --tb=short passed 31. npm run test:e2e passed 16 including build and an exact HTML replay. Fixed non-deterministic watch dictionary rendering. After adding grouped source IDs and preserving mapping creation time, reran 7 archive/review tests and the workstation browser test. Ruff and mypy passed. Inspected /workspace/phaseD and rechecked compact layouts. Reproduce with web/e2e/review.spec.ts. Disable watch before directory rollback. Custom windows can align exact support without interpolating peaks.
+
+## E in progress
+Acceptance and risks — freeze both lists and cutoff before field evidence, preserve text keys, old completions and corrections. Validate 2/5 vs 3/5, inaccessible bounds, underfill, sampling uncertainty, overlap, GIS reconciliation and privacy. Next exercise the deterministic comparison fixture.
+
+E backend checks passed 35 operations tests and 9 focused findings/archive checks including the subsequent restart and reset test. The first expanded browser run passed 15 tests but the workstation fixture timed out on an exact wrapping label locator. Retesting using the select's accessible role and exact name. The first retry collided with the exiting test server, then restarted on a free port.
+
+E verified. Exact role selection passed. npm run test:e2e passed all 16 with the build, accessibility checks, saved selection → download → refresh → reprint → visit → correction. Inspected /workspace/Echeck at three widths. pytest tests/test_operations tests/test_assets -m 'not integration' --no-cov -q --tb=short passed 56. Ruff and mypy clean. Changed exchange.py, findings.py, review and archive schemas/API, Findings, AssetRecord, Shortlist, CSS, web and Python tests and operations guide. Reproduce with test_findings.py or the workstation browser test. Back up the entire data directory including visit history before rollback.
+
+## F in progress
+Acceptance and risks — separate research-only geometry and weather sampling, avoid future context leakage, account for missing pixels and history, compare fixed storm and region splits without changing production ranking. First test deterministic LineStrings and point regression.

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Printer } from 'lucide-react'
+import { Findings } from './Findings'
 import { request } from './api'
 import { MapView } from './MapView'
 import { Dialog } from './workflows/shared'
@@ -259,6 +260,8 @@ export function Shortlist({ status }: { status: { age: number | null; start: str
   const [offset, setOffset] = useState('0')
   const [hours, setHours] = useState('3')
   const [align, setAlign] = useState(false)
+  const [utility, setUtility] = useState('')
+  const [followup, setFollowup] = useState('168')
   const [area, setArea] = useState('')
   const [threshold, setThreshold] = useState('')
   const [operator, setOperator] = useState('>=')
@@ -297,6 +300,13 @@ export function Shortlist({ status }: { status: { age: number | null; start: str
           hours: length,
           align: choice === 4 && align,
           area,
+          design: {
+            utility: utility
+              .split(/\r?\n/)
+              .map((i) => i.trim())
+              .filter(Boolean),
+            followup_hours: Number(followup),
+          },
           threshold: threshold !== '' ? Number(threshold) : null,
           operator,
           overrides: override ? { [override]: reason } : {},
@@ -396,6 +406,26 @@ export function Shortlist({ status }: { status: { age: number | null; start: str
           </label>
         </div>
         <details>
+          <summary>Compare with a utility list</summary>
+          <p>
+            Freeze both lists before visits. Use the first conclusive visit per line within the
+            follow-up window.
+          </p>
+          <label>
+            Utility IDs in order (one per line)
+            <textarea rows={3} value={utility} onChange={(e) => setUtility(e.target.value)} />
+          </label>
+          <label>
+            Follow-up hours
+            <input
+              type="number"
+              min="1"
+              value={followup}
+              onChange={(e) => setFollowup(e.target.value)}
+            />
+          </label>
+        </details>
+        <details>
           <summary>Planner override and local watch</summary>
           <div className="wx-row">
             <label>
@@ -464,6 +494,7 @@ export function Shortlist({ status }: { status: { age: number | null; start: str
         )}
       </section>
       {doc && <Frozen key={doc.id} doc={doc} />}
+      {doc && <Findings key={'visits' + doc.id} doc={doc} />}
     </>
   )
 }

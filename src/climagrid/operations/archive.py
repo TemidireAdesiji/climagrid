@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 from .gridpoint import PARSER, parse, utc
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS visit (id TEXT PRIMARY KEY, workspace TEXT REFERENCES workspace(key) ON DELETE CASCADE, review_id TEXT REFERENCES review(id) ON DELETE CASCADE, asset TEXT, visited TEXT, recorded TEXT, supersedes TEXT UNIQUE REFERENCES visit(id), document TEXT);
+CREATE INDEX IF NOT EXISTS visits_for_review ON visit(workspace,review_id,visited);
 CREATE TABLE IF NOT EXISTS watch_rule (workspace TEXT PRIMARY KEY REFERENCES workspace(key) ON DELETE CASCADE, revision TEXT, config TEXT);
 CREATE TABLE IF NOT EXISTS episode (id INTEGER PRIMARY KEY, workspace TEXT REFERENCES workspace(key) ON DELETE CASCADE, cell TEXT, revision TEXT, opened TEXT, updated TEXT, state TEXT, closed TEXT, affected TEXT, expires TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS open_episode ON episode(workspace,cell,revision) WHERE closed IS NULL;
