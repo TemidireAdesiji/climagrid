@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import { Check, ChevronDown, Crosshair, Layers3, Minus, Plus } from 'lucide-react'
 import type { Asset, Band, Basemap } from './types'
-import { bandNames, byPriority } from './format'
+import { bandNames } from './format'
 import 'leaflet/dist/leaflet.css'
 import './map.css'
 
+type Marker = Pick<Asset, 'asset_id' | 'area' | 'name' | 'lat' | 'lon' | 'band' | 'score'> & {
+  gustLabel?: string
+}
 const colors: Record<Band, string> = {
   high: '#ff876f',
   elevated: '#f6bd5d',
@@ -88,7 +91,7 @@ function basemap(terrain: boolean) {
 }
 
 // Use the shortest longitude arc, including inventories spanning the date line.
-function positions(assets: Asset[]) {
+function positions(assets: Marker[]) {
   const sorted = assets.map((a) => (a.lon + 360) % 360).sort((a, b) => a - b)
   let gap = -1,
     start = 0
@@ -108,7 +111,7 @@ function positions(assets: Asset[]) {
 }
 
 type MapProps = {
-  assets: Asset[]
+  assets: Marker[]
   onAsset: (id: string) => void
   expanded?: boolean
   demo?: boolean
@@ -217,9 +220,13 @@ export function MapView({
     function renderMarkers() {
       if (!map) return
       markers.clearLayers()
-      type Group = { items: Asset[]; point: L.Point; location: L.LatLng }
+      type Group = { items: Marker[]; point: L.Point; location: L.LatLng }
       const groups: Group[] = []
-      for (const { asset, location } of [...points].sort((a, b) => byPriority(a.asset, b.asset))) {
+      for (const { asset, location } of [...points].sort(
+        (a, b) =>
+          (b.asset.score ?? -1) - (a.asset.score ?? -1) ||
+          a.asset.asset_id.localeCompare(b.asset.asset_id),
+      )) {
         const pixel = map.project(location, map.getZoom())
         const near = groups.find((g) => g.point.distanceTo(pixel) < (expanded ? 17 : 19))
         if (near) near.items.push(asset)
@@ -234,7 +241,7 @@ export function MapView({
         if (many) dot.textContent = String(items.length)
         const label = many
           ? items.length + ' assets near ' + (first.area || first.name)
-          : first.name + ' · ' + bandNames[first.band] + ' exposure'
+          : (first.gustLabel ?? first.name + ' · ' + bandNames[first.band] + ' exposure')
         const size = many ? 22 : 14
         const marker = L.marker(location, {
           title: label,
@@ -259,7 +266,7 @@ export function MapView({
           list.append(heading)
           for (const a of items) {
             const button = document.createElement('button')
-            button.textContent = a.name + ' · ' + (a.score ?? 'Unscored')
+            button.textContent = a.gustLabel ?? a.name + ' · ' + (a.score ?? 'Unscored')
             button.onclick = () => {
               map.closePopup()
               handle.current(a.asset_id)
@@ -385,7 +392,7 @@ export function MapView({
         ref={host}
         className="map-canvas"
         role="region"
-        aria-label="Interactive asset exposure map"
+        aria-label={assets[0]?.gustLabel ? 'Review map' : 'Interactive asset exposure map'}
       />
       <div className="map-style-control" ref={groupControl}>
         <button

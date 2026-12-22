@@ -108,6 +108,7 @@ class Provider:
     ):
         self.store = store
         self.clock, self.get, self.sleep = clock, get, sleep
+        self.on_refresh: Callable[[Archive, datetime], None] | None = None
         self.lock = threading.Lock()
         self.retry: datetime | None = None
 
@@ -155,6 +156,11 @@ class Provider:
 
     def tick(self, key: str) -> None:
         with self.store.connect() as db:
+            t = utc(self.clock())
+            db.execute(
+                "UPDATE episode SET closed=?,state='Expired' WHERE workspace=? AND closed IS NULL AND expires<=?",
+                (t, key, t),
+            )
             p = policy(Archive(db, key))
         if p.get("due") and instant(p["due"]) <= self.clock():
             try:
@@ -335,3 +341,10 @@ class Provider:
                     key,
                 ),
             )
+            if (
+                self.on_refresh
+                and db.execute(
+                    "SELECT 1 FROM workspace WHERE key=? AND mode='utility'", (key,)
+                ).fetchone()
+            ):
+                self.on_refresh(Archive(db, key), self.clock())

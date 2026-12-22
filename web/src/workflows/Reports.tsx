@@ -52,7 +52,16 @@ export function Reports({ data, onAsset }: ViewProps) {
   const query = '?scope=' + scope + '&mode=' + data.mode
   return (
     <section className="wf-page">
-      <PageHeading title="Maintenance reports" />
+      <PageHeading
+        title="Maintenance reports"
+        action={
+          data.storage_mode === 'workstation' && data.mode === 'utility' ? (
+            <a className="btn" href="#review">
+              Saved gust briefs
+            </a>
+          ) : undefined
+        }
+      />
       <div className="report-layout">
         <section className="wf-panel report-options">
           <div className="wf-panel-title">

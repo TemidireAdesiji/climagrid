@@ -3,6 +3,7 @@ import { RefreshCw, Settings2, Wind } from 'lucide-react'
 import { request } from './api'
 import { PageHeading } from './ui'
 import './review.css'
+import { Shortlist } from './Shortlist'
 
 type Cell = {
   cell: string
@@ -217,6 +218,7 @@ export function WeatherReview() {
               </details>
             )}
           </section>
+          <Shortlist status={status} />
         </>
       )}
     </div>

@@ -12,11 +12,14 @@ from zoneinfo import ZoneInfo
 from .gridpoint import PARSER, parse, utc
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS watch_rule (workspace TEXT PRIMARY KEY REFERENCES workspace(key) ON DELETE CASCADE, revision TEXT, config TEXT);
+CREATE TABLE IF NOT EXISTS episode (id INTEGER PRIMARY KEY, workspace TEXT REFERENCES workspace(key) ON DELETE CASCADE, cell TEXT, revision TEXT, opened TEXT, updated TEXT, state TEXT, closed TEXT, affected TEXT, expires TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS open_episode ON episode(workspace,cell,revision) WHERE closed IS NULL;
 CREATE TABLE IF NOT EXISTS refresh_policy (workspace TEXT PRIMARY KEY REFERENCES workspace(key) ON DELETE CASCADE, approval TEXT, minutes INTEGER, age REAL, due TEXT, result TEXT, retry TEXT);
 CREATE TABLE IF NOT EXISTS mapping (
  id INTEGER PRIMARY KEY, workspace TEXT REFERENCES workspace(key) ON DELETE CASCADE,
  asset TEXT NOT NULL, geometry TEXT NOT NULL, provider TEXT DEFAULT 'NWS',
- cell TEXT NOT NULL, checked TEXT NOT NULL);
+ cell TEXT NOT NULL, checked TEXT NOT NULL, created TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS mapping_lookup ON mapping(workspace,asset,id);
 CREATE TABLE IF NOT EXISTS grid_version (
  id INTEGER PRIMARY KEY, workspace TEXT REFERENCES workspace(key) ON DELETE CASCADE,
@@ -74,8 +77,8 @@ class Archive:
             return int(old["id"])
         return int(
             self.db.execute(
-                "INSERT INTO mapping(workspace,asset,geometry,cell,checked) VALUES(?,?,?,?,?)",
-                (self.key, asset, geometry, cell, utc(now)),
+                "INSERT INTO mapping(workspace,asset,geometry,cell,checked,created) VALUES(?,?,?,?,?,?)",
+                (self.key, asset, geometry, cell, utc(now), utc(now)),
             ).lastrowid
             or 0
         )

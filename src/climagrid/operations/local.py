@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from .archive import Archive
 from .provider import Provider
+from .reports import gust_brief
+from .review import Plan, automatic_watch, disable, freeze
 
 
 class Approval(BaseModel):
@@ -20,6 +23,56 @@ class Schedule(BaseModel):
 
 def register(app: FastAPI, provider: Provider, key: str) -> None:
     """Use a fixed, server-owned workstation workspace."""
+
+    provider.on_refresh = automatic_watch
+
+    @app.get("/api/reviews")
+    def reviews():
+        with provider.store.connect() as db:
+            items = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT id,decision FROM review WHERE workspace=? ORDER BY decision DESC,rowid DESC",
+                    (key,),
+                )
+            ]
+            rule = db.execute(
+                "SELECT config FROM watch_rule WHERE workspace=?", (key,)
+            ).fetchone()
+            return dict(
+                items=items, rule=Plan.model_validate_json(rule[0]) if rule else None
+            )
+
+    @app.post("/api/reviews")
+    def save_review(plan: Plan):
+        with provider.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            return freeze(Archive(db, key), provider.clock(), plan)
+
+    @app.post("/api/watch/disable")
+    def disable_rule():
+        with provider.store.connect() as db:
+            disable(Archive(db, key), provider.clock())
+        return reviews()
+
+    @app.get("/api/reviews/{uid}")
+    def load_review(uid: str):
+        with provider.store.connect() as db:
+            try:
+                return Archive(db, key).read(uid)
+            except ValueError as exc:
+                raise HTTPException(404, "Review unavailable") from exc
+
+    @app.get("/api/reviews/{uid}/brief")
+    def brief(uid: str):
+        doc = load_review(uid)
+        return Response(
+            gust_brief(doc),
+            media_type="text/html",
+            headers={
+                "Content-Disposition": f'attachment; filename="gust-{doc["id"]}.html"'
+            },
+        )
 
     @app.get("/api/nws")
     def status():

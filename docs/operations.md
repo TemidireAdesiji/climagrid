@@ -220,3 +220,29 @@ older issues cannot displace a newer covered forecast. Missing issue times
 leave age unknown. Unavailable, stale and last-good values require manual
 review. Set a local age limit before enabling watches. No default threshold is
 supplied. This is inspection planning support only.
+
+### Frozen gust reviews
+
+On the workstation, refresh once for levels and again after the forecast
+changes for differences. Choose a zone, elapsed window, area and capacity, then
+**Save review**. A custom interval can start on the next whole UTC hour to
+avoid clipping hourly peaks. This can leave less than 72 hours available.
+Time arithmetic is in UTC even when the local offset changes. A review is a
+snapshot. Reload saved reviews to see newer automatic snapshots.
+
+The map, list, evidence drawer and printable HTML use one review ID. Keep the
+brief private. Full comparable support is required for a change from the
+preceding distinct cell version. A clipped maximum may belong outside the
+window. Partial lines keep their known and possible peaks in manual review.
+Among complete, available runs with known issue time, descending peak m/s
+sets the order. With an age policy stale sources are withheld. Equal peaks
+remain tied and text IDs allocate the remaining places. An explicit inclusion
+with a reason consumes capacity first. No work is dispatched.
+
+The optional rule covers one area and one rolling elapsed interval per
+workstation. Set an age limit, choose a comparison and enter a utility-approved
+gust threshold. Saving replaces the running rule and starts local evaluation
+on refresh. Disable it from the same panel. A change of rule starts a separate
+episode history. Unknown inputs cannot clear an episode. Confirmed clearance
+or expiry closes it. Inspect the affected IDs together because sites sharing
+a cell do not supply independent weather estimates. No email is sent.

@@ -135,7 +135,9 @@ def _report_time(iso: str | None) -> str:
 def html_report(snapshot: dict, scope: str) -> str:
     assets = report_assets(snapshot, scope)
 
-    date_label = "Reference scenario date" if snapshot["mode"] == "demo" else "Data through"
+    date_label = (
+        "Reference scenario date" if snapshot["mode"] == "demo" else "Data through"
+    )
 
     def h(value):
         return escape(_text(value))
@@ -190,3 +192,51 @@ dl{{margin:5pt 0}}dt,dd{{padding:1pt 0}}small,header span{{font-size:8pt}}
 <section><h2>Method and limitations</h2><p>Screening policy · {h(snapshot.get("policy"))}</p><p>{h(snapshot.get("methodology"))}</p><p>Outlook method: {h(snapshot["forecast_method"])}</p>
 <p>Exposure scores do not estimate failure probability or establish safe working conditions. Missing measurements limit coverage.</p></section>
 </body></html>"""
+
+
+def gust_brief(doc: dict) -> str:
+    """Standalone printable review using only the frozen, escaped document."""
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo(doc["zone"])
+
+    def local(s: str) -> str:
+        return datetime.fromisoformat(s).astimezone(zone).isoformat()
+
+    def e(x: object) -> str:
+        return escape(str(x)) if x is not None else "Unknown"
+
+    def gust(r: dict) -> str:
+        if r["change"] is None:
+            return f"{e(r['peak'])} · No pair ({e(r['reason'])})"
+        return f"{r['prior']:g} → {r['peak']:g} ({r['change']:+g})"
+
+    lines = []
+    for r in doc["rows"]:
+        aid = r["asset_id"]
+        state = "Selected" if aid in doc["selected"] else "Reserve"
+        support = " – ".join(map(local, r["support"])) if r["support"] else "Unknown"
+        lines.append(f"""<tr><td>{e(aid)} · {e(r["name"])}<br>{state} {e(doc["overrides"].get(aid, ""))}</td>
+        <td>{gust(r)}<br>{support}<br>{r["hours"]:g} h covered · {r["unknown"]:g} h unknown
+        {e(", ".join(r["flags"]))} {"· Possible " + e(r["possible"]) if r["possible"] is not None else ""}</td>
+        <td>{e(r["cell"])} · v{e(r.get("version"))} · prior v{e(r["previous"])}<br>
+        {e(r["state"])} · age {e(r.get("age"))} h<br>Issued {e(r.get("issued"))}<br>Checked {e(r.get("success"))}</td></tr>""")
+    rule = doc["rule"]
+    description = (
+        f"Peak gust {rule['operator']} {rule['threshold']:g} m/s · {rule['area'] or 'All areas'} · age ≤ {rule['age']:g} h"
+        if rule
+        else "Off for this review"
+    )
+    events = "".join(
+        f"<p>{e(x['cell'])} · {e(x['state'])} · {e(', '.join(x['ids']))}</p>"
+        for x in doc["events"]
+    )
+    return f"""<!doctype html><meta charset="utf-8"><title>Gust brief {doc["id"]}</title>
+    <style>body{{font:14px/1.5 system-ui;margin:3%;color:#142832}}td,th{{vertical-align:top;text-align:left;border-bottom:1px solid #bbc;padding:8px}}table{{width:100%;table-layout:fixed;overflow-wrap:anywhere}}tr{{break-inside:avoid}}p{{overflow-wrap:anywhere}}</style>
+    <h1>NWS · Peak gust (m/s)</h1><p>Brief / review {doc["id"]} · {e(doc["revision"])}</p>
+    <p>Decision {doc["decision"]}<br>Valid {local(doc["start"])} – {local(doc["end"])} {e(doc["zone"])}<br>{doc["start"]} – {doc["end"]} UTC</p>
+    <p>{doc["cell_count"]} cells · {len(doc["selected"])} selected / {doc["capacity"]} places · {len(doc["excluded"])} excluded · {e(doc["tie_policy"])} · Boundary ties {e(", ".join(doc["ties"]) or "none")}</p>
+    <p>Planning only. Verify conditions and incomplete windows locally.</p>
+    <table><thead><tr><th>Line and decision</th><th>Gust (m/s) and support</th><th>Cell and source (UTC)</th></tr></thead><tbody>{"".join(lines)}</tbody></table>
+    <p>Watch {e(description)}</p>
+    {events}"""
