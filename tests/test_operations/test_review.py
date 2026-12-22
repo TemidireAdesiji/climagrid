@@ -6,12 +6,13 @@ from tests.test_operations.grid_fixture import T
 from climagrid.operations.archive import Archive
 from climagrid.operations.gridpoint import instant, utc
 from climagrid.operations.imports import ImportProblem
-from climagrid.operations.provider import H, Provider
+from climagrid.operations.provider import H, Provider, geometry_revision
 from climagrid.operations.reports import gust_brief
 from climagrid.operations.review import Plan, freeze
 from climagrid.operations.store import WorkspaceStore
 
 CELL = "AAA/1,2"
+GEO = geometry_revision({"lat": 40, "lon": -120})
 
 
 def add(a, t, v, duration=3, cell=CELL):
@@ -51,9 +52,7 @@ def archive(tmp_path):
     with s.connect() as db:
         a = Archive(db, k)
         for i in (1, 2, 3):
-            a.locate(
-                f"000{i}", "40.0000,-120.0000", CELL if i != 3 else "AAA/2,2", T - 3 * H
-            )
+            a.locate(f"000{i}", GEO, CELL if i != 3 else "AAA/2,2", T - 3 * H)
         add(a, T - H, 64.8)
         add(a, T, None, cell="AAA/2,2")
         yield a
@@ -106,8 +105,8 @@ def test_partial_stale_remap_overrides(archive):
     assert all(e["state"] == "Unknown" for e in d["events"])
     add(a, T, 72)
     assert freeze(a, T, plan)["rows"][0]["reason"] == "Incomplete previous window"
-    a.locate("0001", "40.0000,-120.0000", "AAA/2,2", T)
-    a.locate("0001", "40.0000,-120.0000", CELL, T)
+    a.locate("0001", GEO, "AAA/2,2", T)
+    a.locate("0001", GEO, CELL, T)
     d = freeze(a, T, Plan(hours=3, capacity=1, overrides={"0003": "Access"}))
     assert d["selected"] == ["0003"]
     add(a, T - H * 10, 200)
@@ -130,6 +129,6 @@ def test_dst_and_remapping(archive):
         1
     ].utcoffset()
     add(a, T, 82.8)
-    a.locate("0001", "40.0000,-120.0000", "AAA/3,2", T)
-    a.locate("0001", "40.0000,-120.0000", CELL, T)
+    a.locate("0001", GEO, "AAA/3,2", T)
+    a.locate("0001", GEO, CELL, T)
     assert freeze(a, T, Plan(hours=3))["rows"][0]["reason"] == "Cell remapped"

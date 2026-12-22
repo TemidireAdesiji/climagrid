@@ -217,6 +217,11 @@ export function Overview({ data, onAsset, onImport, onWeather }: ViewProps) {
       </div>
       <PageHeading title="System overview">
         <ImportButton onClick={() => onImport('assets')} />
+        {data.mode === 'utility' && data.storage_mode === 'workstation' && (
+          <a href="#review" className="btn">
+            72-hour review
+          </a>
+        )}
         <a className="btn primary" href="#reports">
           <FileText size={15} />
           Generate report

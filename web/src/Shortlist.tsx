@@ -4,7 +4,7 @@ import { Findings } from './Findings'
 import { request } from './api'
 import { MapView } from './MapView'
 import { Dialog } from './workflows/shared'
-import { stamp, post } from './WeatherReview'
+import { stamp, post } from './reviewFormat'
 
 interface Line {
   asset_id: string
@@ -26,6 +26,7 @@ interface Line {
   complete: boolean
   flags: string[]
   state: string
+  stale?: boolean
   age?: number
   issued?: string
   seen?: string
@@ -38,6 +39,8 @@ interface Rule {
 }
 interface Index {
   items: { id: string; decision: string }[]
+  active: number
+  unknown: number
   rule?: Rule
 }
 export interface Review {
@@ -86,7 +89,8 @@ function Evidence({ line: r, doc }: { line: Line; doc: Review }) {
       </strong>
       {r.change == null && <span>No pair · {r.reason}</span>}
       <span>
-        {number(r.hours)}/{doc.hours} h · {number(r.unknown)} h unknown · source {r.state} · age{' '}
+        {number(r.hours)}/{doc.hours} h · {number(r.unknown)} h unknown · source {r.state}
+        {r.stale && r.state !== 'stale' && ' · stale'} · age{' '}
         {r.age == null ? 'unknown' : number(r.age) + ' h'}
       </span>
       {r.support && <span>Peak · {r.support.map((t) => stamp(t, doc.zone)).join(' – ')}</span>}
@@ -152,12 +156,25 @@ function Frozen({ doc }: { doc: Review }) {
     <section className="panel weather-panel frozen">
       <div className="wx-row">
         <h2>Gust shortlist</h2>
+        <button
+          className="btn"
+          onClick={() => document.querySelector<HTMLElement>('.findings')?.focus()}
+        >
+          Field findings ↓
+        </button>
         <a className="btn primary" href={'/api/reviews/' + doc.id + '/brief'} download>
           <Printer size={15} />
           Printable brief
         </a>
       </div>
       <strong>{span(doc)}</strong>
+      <details>
+        <summary>Exact UTC interval</summary>
+        <p>
+          {doc.start} – {doc.end}
+        </p>
+        <p>Decision {doc.decision}</p>
+      </details>
       <p>
         Review <code>{doc.id}</code> · NWS · Decision {stamp(doc.decision, doc.zone)} · Age limit{' '}
         {doc.age_limit ?? 'unset'} h
@@ -192,7 +209,7 @@ function Frozen({ doc }: { doc: Review }) {
             Cell watches · Gust {doc.rule?.operator} {doc.rule?.threshold} m/s
           </h3>
           {doc.events.map((e) => (
-            <p key={e.ids[0]}>
+            <p key={(e.cell ?? 'missing') + '-' + e.ids[0]}>
               {e.new ? 'New · ' : ''}
               {e.state} · {e.cell || 'No cell'} · {e.ids.join(', ')}
             </p>
@@ -253,7 +270,7 @@ function Frozen({ doc }: { doc: Review }) {
 
 export function Shortlist({ status }: { status: { age: number | null; start: string } }) {
   const [doc, setDoc] = useState<Review>()
-  const [index, setIndex] = useState<Index>({ items: [] })
+  const [index, setIndex] = useState<Index>({ items: [], active: 0, unknown: 0 })
   const [zone, setZone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone)
   const [capacity, setCapacity] = useState('5')
   const [choice, setChoice] = useState(0)
@@ -307,7 +324,7 @@ export function Shortlist({ status }: { status: { age: number | null; start: str
               .filter(Boolean),
             followup_hours: Number(followup),
           },
-          threshold: threshold !== '' ? Number(threshold) : null,
+          threshold: status.age != null && threshold !== '' ? Number(threshold) : null,
           operator,
           overrides: override ? { [override]: reason } : {},
         }),
@@ -320,7 +337,7 @@ export function Shortlist({ status }: { status: { age: number | null; start: str
     <>
       <section className="panel weather-panel">
         <div className="wx-row">
-          <h2>Review window</h2>
+          <h2>Inspection planning</h2>
           {index.items.length > 0 && (
             <label>
               Saved reviews
@@ -344,130 +361,23 @@ export function Shortlist({ status }: { status: { age: number | null; start: str
             </label>
           )}
         </div>
-        <div className="wx-row" role="group" aria-label="Elapsed forecast hours">
-          {['All 72 h', '0–24 h', '24–48 h', '48–72 h', 'Custom'].map((v, i) => (
+        {index.items.length > 0 && index.items[0].id !== doc?.id && (
+          <div>
             <button
-              key={v}
-              className={'btn ' + (choice === i ? 'primary' : '')}
-              aria-pressed={choice === i}
-              onClick={() => setChoice(i)}
+              disabled={busy}
+              className="btn"
+              onClick={() =>
+                act(async () => setDoc(await request<Review>('/api/reviews/' + index.items[0].id)))
+              }
             >
-              {v}
+              Open latest review
             </button>
-          ))}
-        </div>
-        {choice === 4 && (
-          <div className="wx-row">
-            <label>
-              Start after (h)
-              <input type="number" value={offset} onChange={(e) => setOffset(e.target.value)} />
-            </label>
-            <label>
-              Duration (h)
-              <input type="number" value={hours} onChange={(e) => setHours(e.target.value)} />
-            </label>
-            <label className="wx-row">
-              <input type="checkbox" checked={align} onChange={(e) => setAlign(e.target.checked)} />
-              Start at next whole UTC hour
-            </label>
           </div>
         )}
-        <div className="wx-row">
-          <label>
-            Time zone
-            <input value={zone} list="time-zones" onChange={(e) => setZone(e.target.value)} />
-            <datalist id="time-zones">
-              {[
-                'UTC',
-                'America/New_York',
-                'America/Chicago',
-                'America/Denver',
-                'America/Los_Angeles',
-                'America/Anchorage',
-                'Pacific/Honolulu',
-              ].map((z) => (
-                <option key={z}>{z}</option>
-              ))}
-            </datalist>
-          </label>
-          <label>
-            Capacity
-            <input
-              type="number"
-              min={1}
-              max={1000}
-              value={capacity}
-              onChange={(e) => setCapacity(e.target.value)}
-            />
-          </label>
-          <label>
-            Service area
-            <input placeholder="All areas" value={area} onChange={(e) => setArea(e.target.value)} />
-          </label>
-        </div>
-        <details>
-          <summary>Compare with a utility list</summary>
-          <p>
-            Freeze both lists before visits. Use the first conclusive visit per line within the
-            follow-up window.
-          </p>
-          <label>
-            Utility IDs in order (one per line)
-            <textarea rows={3} value={utility} onChange={(e) => setUtility(e.target.value)} />
-          </label>
-          <label>
-            Follow-up hours
-            <input
-              type="number"
-              min="1"
-              value={followup}
-              onChange={(e) => setFollowup(e.target.value)}
-            />
-          </label>
-        </details>
-        <details>
-          <summary>Planner override and local watch</summary>
-          <div className="wx-row">
-            <label>
-              Include line ID
-              <input value={override} onChange={(e) => setOverride(e.target.value)} />
-            </label>
-            <label>
-              Reason
-              <input value={reason} onChange={(e) => setReason(e.target.value)} />
-            </label>
-          </div>
-          {status.age != null && (
-            <>
-              <div className="wx-row">
-                <label>
-                  Peak gust
-                  <select value={operator} onChange={(e) => setOperator(e.target.value)}>
-                    <option>&gt;=</option>
-                    <option>&gt;</option>
-                  </select>
-                </label>
-                <label>
-                  Watch threshold (m/s)
-                  <input
-                    type="number"
-                    placeholder="Off"
-                    value={threshold}
-                    onChange={(e) => setThreshold(e.target.value)}
-                  />
-                </label>
-              </div>
-              <p>
-                Saving with a threshold replaces the running watch for future refreshes. A blank
-                threshold leaves it unchanged.
-              </p>
-            </>
-          )}
-        </details>
         {index.rule && (
           <div className="wx-row">
-            Running watch · {index.rule.area || 'All areas'} · gust {index.rule.operator}{' '}
-            {index.rule.threshold} m/s
+            {index.active} active · {index.unknown} unknown episodes · Running watch ·{' '}
+            {index.rule.area || 'All areas'} · gust {index.rule.operator} {index.rule.threshold} m/s
             <button
               className="btn"
               disabled={busy}
@@ -482,11 +392,142 @@ export function Shortlist({ status }: { status: { age: number | null; start: str
             </button>
           </div>
         )}
-        <div>
-          <button disabled={busy} className="btn primary" onClick={save}>
-            Save review{threshold !== '' ? ' and watch' : ''}
-          </button>
-        </div>
+        <details className="new-plan" key={doc?.id || 'initial'} open={!doc}>
+          <summary>New review</summary>
+          <div className="wx-row" role="group" aria-label="Elapsed forecast hours">
+            {['All 72 h', '0–24 h', '24–48 h', '48–72 h', 'Custom'].map((v, i) => (
+              <button
+                key={v}
+                className={'btn ' + (choice === i ? 'primary' : '')}
+                aria-pressed={choice === i}
+                onClick={() => setChoice(i)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          {choice === 4 && (
+            <div className="wx-row">
+              <label>
+                Start after (h)
+                <input type="number" value={offset} onChange={(e) => setOffset(e.target.value)} />
+              </label>
+              <label>
+                Duration (h)
+                <input type="number" value={hours} onChange={(e) => setHours(e.target.value)} />
+              </label>
+              <label className="wx-row">
+                <input
+                  type="checkbox"
+                  checked={align}
+                  onChange={(e) => setAlign(e.target.checked)}
+                />
+                Start at next whole UTC hour
+              </label>
+            </div>
+          )}
+          <div className="wx-row">
+            <label>
+              Time zone
+              <input value={zone} list="time-zones" onChange={(e) => setZone(e.target.value)} />
+              <datalist id="time-zones">
+                {[
+                  'UTC',
+                  'America/New_York',
+                  'America/Chicago',
+                  'America/Denver',
+                  'America/Los_Angeles',
+                  'America/Anchorage',
+                  'Pacific/Honolulu',
+                ].map((z) => (
+                  <option key={z}>{z}</option>
+                ))}
+              </datalist>
+            </label>
+            <label>
+              Capacity
+              <input
+                type="number"
+                min={1}
+                max={1000}
+                value={capacity}
+                onChange={(e) => setCapacity(e.target.value)}
+              />
+            </label>
+            <label>
+              Service area
+              <input
+                placeholder="All areas"
+                value={area}
+                onChange={(e) => setArea(e.target.value)}
+              />
+            </label>
+          </div>
+          <details>
+            <summary>Compare with a utility list</summary>
+            <p>
+              Freeze both lists before visits. Use the first conclusive visit per line within the
+              follow-up window.
+            </p>
+            <label>
+              Utility IDs in order (one per line)
+              <textarea rows={3} value={utility} onChange={(e) => setUtility(e.target.value)} />
+            </label>
+            <label>
+              Follow-up hours
+              <input
+                type="number"
+                min="1"
+                value={followup}
+                onChange={(e) => setFollowup(e.target.value)}
+              />
+            </label>
+          </details>
+          <details>
+            <summary>Planner override and local watch</summary>
+            <div className="wx-row">
+              <label>
+                Include line ID
+                <input value={override} onChange={(e) => setOverride(e.target.value)} />
+              </label>
+              <label>
+                Reason
+                <input value={reason} onChange={(e) => setReason(e.target.value)} />
+              </label>
+            </div>
+            {status.age != null && (
+              <>
+                <div className="wx-row">
+                  <label>
+                    Peak gust
+                    <select value={operator} onChange={(e) => setOperator(e.target.value)}>
+                      <option>&gt;=</option>
+                      <option>&gt;</option>
+                    </select>
+                  </label>
+                  <label>
+                    Watch threshold (m/s)
+                    <input
+                      type="number"
+                      placeholder="Off"
+                      value={threshold}
+                      onChange={(e) => setThreshold(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <p>
+                  Saving with a threshold replaces the running watch for future refreshes. A blank
+                  threshold leaves it unchanged.
+                </p>
+              </>
+            )}
+          </details>
+          <div>
+            <button disabled={busy} className="btn primary" onClick={save}>
+              Save review{status.age != null && threshold !== '' ? ' and watch' : ''}
+            </button>
+          </div>
+        </details>
         {error && (
           <p role="alert" className="wf-error">
             {error}

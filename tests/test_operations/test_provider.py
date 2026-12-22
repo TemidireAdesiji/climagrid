@@ -170,3 +170,42 @@ def test_rate_limit_and_restricted_link(tmp_path):
 def test_disabled_without_workstation(tmp_path, public):
     with TestClient(create_app(tmp_path, public_demo=public), headers=HEAD) as client:
         assert client.post("/api/nws/refresh", json={}).status_code in (403, 404, 405)
+
+
+def test_mapping_versions_even_within_rounded_location_and_missing_issue(tmp_path):
+    s, k, approval = sites(tmp_path, 1)
+
+    def get(url, **kw):
+        if "/points/" in url:
+            return point(1)
+        payload = wind().json()
+        del payload["properties"]["updateTime"]
+        return response(payload)
+
+    p = Provider(s, lambda: T, get)
+    p.configure(k, approval, None, 6)
+    p.refresh(k, approval)
+    assert p.describe(k)["cells"][0]["state"] == "unknown"
+    s.import_records(
+        k, [dict(asset_id="private0", lat=40.000001, lon=-120)], kind="assets"
+    )
+    p.refresh(k, p.describe(k)["approval"])
+    with s.connect() as db:
+        assert db.execute("SELECT count(*) FROM mapping").fetchone()[0] == 2
+
+
+def test_disabling_age_policy_disarms_rule_and_expires_episode(tmp_path):
+    from climagrid.operations.review import Plan, freeze
+
+    s, k, approval = sites(tmp_path, 1)
+    p = Provider(
+        s, lambda: T, lambda url, **kw: point(1) if "/points/" in url else wind()
+    )
+    p.configure(k, approval, None, 6)
+    p.refresh(k, approval)
+    with s.connect() as db:
+        freeze(Archive(db, k), T, Plan(threshold=20))
+    p.configure(k, None, None, None)
+    with s.connect() as db:
+        assert not db.execute("SELECT * FROM watch_rule").fetchone()
+        assert db.execute("SELECT closed FROM episode").fetchone()[0] is not None

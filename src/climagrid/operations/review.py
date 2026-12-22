@@ -13,7 +13,7 @@ from .archive import Archive, encode, fingerprint
 from .findings import Design
 from .gridpoint import instant, utc, window
 from .imports import ImportProblem
-from .provider import H, candidates, current, policy
+from .provider import H, candidates, current, geometry_revision, policy
 from .store import WorkspaceChanged
 
 
@@ -83,6 +83,24 @@ def _watch(
     for row in rows:
         if row["cell"]:
             groups.setdefault(row["cell"], []).append(row)
+    for old_cell in a.db.execute(
+        "SELECT id, cell, affected FROM episode WHERE workspace=? AND closed IS NULL",
+        (a.key,),
+    ).fetchall():
+        if old_cell["cell"] not in groups:
+            a.db.execute(
+                "UPDATE episode SET state='Unknown', updated=? WHERE id=?",
+                (t, old_cell["id"]),
+            )
+            events.append(
+                dict(
+                    cell=old_cell["cell"],
+                    ids=json.loads(old_cell["affected"]),
+                    state="Unknown",
+                    episode=old_cell["id"],
+                    new=False,
+                )
+            )
     for cell, group in groups.items():
         ids = sorted(r["asset_id"] for r in group)
         old = a.db.execute(
@@ -135,14 +153,6 @@ def _watch(
     return events
 
 
-def disable(a: Archive, now: datetime) -> None:
-    a.db.execute("DELETE FROM watch_rule WHERE workspace=?", (a.key,))
-    a.db.execute(
-        "UPDATE episode SET closed=?,state='Disabled' WHERE workspace=? AND closed IS NULL",
-        (utc(now), a.key),
-    )
-
-
 def freeze(a: Archive, now: datetime, plan: Plan, *, automatic: bool = False) -> dict:
     """Snapshot the register, paired sources, shortlist and rule in one write transaction."""
     try:
@@ -154,7 +164,9 @@ def freeze(a: Archive, now: datetime, plan: Plan, *, automatic: bool = False) ->
     if plan.align and (start.minute or start.second or start.microsecond):
         start = start.replace(minute=0, second=0, microsecond=0) + H
     end = start + plan.hours * H
-    if end > now + 72 * H:
+    if end > now + 72 * H or (
+        plan.align and plan.threshold is not None and plan.offset + plan.hours >= 72
+    ):
         raise ImportProblem("End the interval within 72 hours.")
     saved = a.db.execute(
         "SELECT assets FROM workspace WHERE key=? AND mode='utility'", (a.key,)
@@ -175,7 +187,11 @@ def freeze(a: Archive, now: datetime, plan: Plan, *, automatic: bool = False) ->
             excluded[aid] = "Outside line class or area"
             continue
         m = a.mapping(aid)
-        if not m or m["geometry"] != points[aid] or m["checked"] > utc(now):
+        if (
+            not m
+            or m["geometry"] != geometry_revision(asset)
+            or m["checked"] > utc(now)
+        ):
             item = dict(
                 cell=None,
                 state="unavailable",

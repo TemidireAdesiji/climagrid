@@ -249,3 +249,11 @@ class Archive:
         if not row:
             raise ValueError("Unknown review")
         return dict(json.loads(row[0]))
+
+
+def disable(a: Archive, now: datetime) -> None:
+    a.db.execute("DELETE FROM watch_rule WHERE workspace=?", (a.key,))
+    a.db.execute(
+        "UPDATE episode SET closed=?,state='Disabled' WHERE workspace=? AND closed IS NULL",
+        (utc(now), a.key),
+    )

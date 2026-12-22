@@ -7,12 +7,13 @@ from pydantic import BaseModel, Field
 
 from climagrid.exchange import reconcile_points
 
-from .archive import Archive
+from .archive import Archive, disable
 from .findings import Visit, append, evaluate
 from .imports import MAX_FILE_BYTES
 from .provider import Provider
 from .reports import gust_brief
-from .review import Plan, automatic_watch, disable, freeze
+from .review import Plan, automatic_watch, freeze
+from .store import WorkspaceChanged
 
 
 class Approval(BaseModel):
@@ -30,9 +31,16 @@ def register(app: FastAPI, provider: Provider, key: str) -> None:
 
     provider.on_refresh = automatic_watch
 
+    def require_utility(db):
+        if not db.execute(
+            "SELECT 1 FROM workspace WHERE key=? AND mode='utility'", (key,)
+        ).fetchone():
+            raise WorkspaceChanged
+
     @app.get("/api/reviews")
     def reviews():
         with provider.store.connect() as db:
+            require_utility(db)
             items = [
                 dict(r)
                 for r in db.execute(
@@ -43,8 +51,17 @@ def register(app: FastAPI, provider: Provider, key: str) -> None:
             rule = db.execute(
                 "SELECT config FROM watch_rule WHERE workspace=?", (key,)
             ).fetchone()
+            episodes = dict(
+                db.execute(
+                    "SELECT state,count(*) FROM episode WHERE workspace=? AND closed IS NULL GROUP BY state",
+                    (key,),
+                )
+            )
             return dict(
-                items=items, rule=Plan.model_validate_json(rule[0]) if rule else None
+                active=episodes.get("Active", 0),
+                unknown=episodes.get("Unknown", 0),
+                items=items,
+                rule=Plan.model_validate_json(rule[0]) if rule else None,
             )
 
     @app.post("/api/reviews")
@@ -56,12 +73,14 @@ def register(app: FastAPI, provider: Provider, key: str) -> None:
     @app.post("/api/watch/disable")
     def disable_rule():
         with provider.store.connect() as db:
+            require_utility(db)
             disable(Archive(db, key), provider.clock())
         return reviews()
 
     @app.get("/api/reviews/{uid}")
     def load_review(uid: str):
         with provider.store.connect() as db:
+            require_utility(db)
             try:
                 return Archive(db, key).read(uid)
             except ValueError as exc:
@@ -84,6 +103,7 @@ def register(app: FastAPI, provider: Provider, key: str) -> None:
         doc = load_review(uid)
         with provider.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            require_utility(db)
             a = Archive(db, key)
             now = provider.clock()
             append(a, doc, visit, now)

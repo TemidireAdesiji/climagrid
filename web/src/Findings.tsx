@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { request } from './api'
-import { stamp, post } from './WeatherReview'
+import { stamp, post } from './reviewFormat'
 import type { Review } from './Shortlist'
 
 const statuses = {
@@ -58,7 +58,8 @@ function Score({ name, m }: { name: string; m: Metrics }) {
     <article>
       <h3>{name}</h3>
       <strong>
-        {m.confirmed}/{m.selected} confirmed {m.underfill && '· Underfilled'}
+        {m.selected ? m.confirmed + '/' + m.selected + ' confirmed' : 'No selections'}{' '}
+        {m.underfill && '· Underfilled'}
       </strong>
       <p>
         {m.verified} verified · {m.unknown} unknown · {m.minutes} min
@@ -116,7 +117,7 @@ export function Findings({ doc }: { doc: Review }) {
   }
   const replaced = new Set(result?.events.map((v) => v.supersedes))
   return (
-    <section className="panel weather-panel findings">
+    <section tabIndex={-1} aria-label="Visit evidence" className="panel weather-panel findings">
       <h2>Field findings</h2>
       {result && (
         <>
@@ -141,9 +142,9 @@ export function Findings({ doc }: { doc: Review }) {
             <p>Paired feeder interval (95%) · {result.paired_interval.map(percent).join(' to ')}</p>
           )}
           <p role="status">
-            {result.union.visits} list visits · {result.union.repeats} repeat ·{' '}
-            {result.union.minutes} min · {result.outside.visits} outside visits (
-            {result.outside.confirmed} confirmed)
+            {result.union.visits} list {result.union.visits === 1 ? 'visit' : 'visits'} ·{' '}
+            {result.union.repeats} repeat · {result.union.minutes} min · {result.outside.visits}{' '}
+            outside visits ({result.outside.confirmed} confirmed)
           </p>
           {result.missing_response.length > 0 && (
             <p className="wx-warning">

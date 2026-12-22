@@ -12,7 +12,7 @@ from email.utils import parsedate_to_datetime
 
 import requests
 
-from .archive import Archive, fingerprint
+from .archive import Archive, disable, fingerprint
 from .gridpoint import instant, utc, window
 from .store import WorkspaceChanged, WorkspaceStore
 
@@ -36,6 +36,11 @@ def candidates(assets: list[dict]) -> dict[str, str]:
         if a.get("asset_type", "").lower()
         in {"distribution_line", "overhead_line", "overhead_distribution_line"}
     }
+
+
+def geometry_revision(asset: dict) -> str:
+    """Retain distinct local positions even when NWS rounds them to one lookup."""
+    return fingerprint([float(asset["lat"]), float(asset["lon"])])
 
 
 def policy(a: Archive) -> dict:
@@ -79,6 +84,7 @@ def current(
             **info,
             **support,
             "age": hours,
+            "stale": hours is not None and age is not None and hours > age,
             "state": state,
             "version": r["id"],
             "issued": r["issued"],
@@ -115,6 +121,7 @@ class Provider:
     def describe(self, key: str) -> dict:
         assets = self.store.snapshot(key, "utility")["assets"]
         points = candidates(assets)
+        geometry = {r["asset_id"]: geometry_revision(r) for r in assets}
         now = self.clock()
         with self.store.connect() as db:
             db.execute("BEGIN")
@@ -127,7 +134,7 @@ class Provider:
                 err = a.last("point/" + coords, now).get("error")
                 if err:
                     failures[asset] = err
-                if m and m["geometry"] == coords:
+                if m and m["geometry"] == geometry[asset]:
                     cells.add(m["cell"])
             return dict(
                 points=sorted(set(points.values())),
@@ -153,6 +160,9 @@ class Provider:
                 minutes=excluded.minutes,age=excluded.age,due=excluded.due""",
                 (key, approval if minutes else None, minutes, age, due),
             )
+
+            if age is None:
+                disable(Archive(db, key), self.clock())
 
     def tick(self, key: str) -> None:
         with self.store.connect() as db:
@@ -187,6 +197,8 @@ class Provider:
                     ROOT + path, headers=headers, timeout=(4, 12), allow_redirects=False
                 )
                 status = response.status_code
+                if status == 304 and not prev.get("version"):
+                    return response, "Unexpected 304"
                 if status in (200, 304):
                     return response, None
                 error = f"HTTP {status}"
@@ -194,7 +206,10 @@ class Provider:
                     return response, error
                 wait = _delay(response.headers.get("Retry-After", ""), self.clock())
                 if wait > 10 or (attempt == 2 and (status == 429 or wait)):
-                    self.retry = self.clock() + timedelta(seconds=max(wait, 60))
+                    try:
+                        self.retry = self.clock() + timedelta(seconds=max(wait, 60))
+                    except OverflowError:
+                        self.retry = datetime.max.replace(tzinfo=timezone.utc)
                     return response, error
                 delay = max(delay, int(wait + 0.999))
             except requests.RequestException as exc:
@@ -238,7 +253,9 @@ class Provider:
                 )
             self.retry = instant(p["retry"]) if p.get("retry") else None
         try:
-            points = candidates(self.store.snapshot(key, "utility")["assets"])
+            assets = self.store.snapshot(key, "utility")["assets"]
+            geometry = {r["asset_id"]: geometry_revision(r) for r in assets}
+            points = candidates(assets)
             if not points or fingerprint(points) != approval:
                 raise WorkspaceChanged
         except WorkspaceChanged:
@@ -256,7 +273,7 @@ class Provider:
                 m = a.mapping(asset)
                 if (
                     m
-                    and m["geometry"] == coords
+                    and m["geometry"] == geometry[asset]
                     and t - instant(m["checked"]) < 7 * 24 * H
                 ):
                     assigned[asset] = m["cell"]
@@ -280,7 +297,7 @@ class Provider:
                 a = Archive(db, key)
                 if cell:
                     for asset in ids:
-                        a.locate(asset, coords, cell, stamp)
+                        a.locate(asset, geometry[asset], cell, stamp)
                         assigned[asset] = cell
                 else:
                     failed += 1

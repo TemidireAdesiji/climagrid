@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import { RefreshCw, Settings2, Wind } from 'lucide-react'
 import { request } from './api'
 import { PageHeading } from './ui'
+import { stamp, post } from './reviewFormat'
 import './review.css'
 import { Shortlist } from './Shortlist'
 
 type Cell = {
   cell: string
+  stale?: boolean
+  flags?: string[]
   state: string
   age?: number
   checked: string
@@ -31,26 +34,6 @@ type Status = {
   result: string
   retry: string
 }
-export function stamp(s?: string, zone = 'UTC') {
-  return s
-    ? new Intl.DateTimeFormat('en-US', {
-        timeZone: zone,
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        timeZoneName: 'shortOffset',
-      }).format(new Date(s))
-    : 'Unknown'
-}
-export const post = (data: unknown) => ({
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(data),
-})
-
 export function WeatherReview() {
   const [status, setStatus] = useState<Status>()
   const [error, setError] = useState('')
@@ -105,6 +88,27 @@ export function WeatherReview() {
               {stamp(status.start)} – {stamp(status.end)} · UTC
             </p>
             {status.result && <p role="status">{status.result}</p>}
+            {status.cells.some(
+              (c) =>
+                c.stale ||
+                c.error ||
+                c.hours !== 72 ||
+                c.state === 'unknown' ||
+                c.state === 'last good',
+            ) && (
+              <div className="wx-warning">
+                {status.cells.filter((c) => c.hours !== 72).length} incomplete ·{' '}
+                {status.cells.filter((c) => c.stale).length} stale ·{' '}
+                {status.cells.filter((c) => c.state === 'unknown').length} unknown age ·{' '}
+                {status.cells.filter((c) => c.error || c.state === 'last good').length} failed or
+                last good
+                {status.cells.some((c) => c.flags?.includes('ambiguous')) && (
+                  <p>
+                    Peaks cross a boundary. Try a shorter custom window aligned to a whole hour.
+                  </p>
+                )}
+              </div>
+            )}
             {status.retry && <p>Rate limited until {stamp(status.retry)}</p>}
             {Object.entries(status.failures).map(([id, reason]) => (
               <p key={id} className="wx-warning">
@@ -202,7 +206,8 @@ export function WeatherReview() {
                 {status.cells.map((c) => (
                   <article key={c.cell}>
                     <strong>
-                      {c.cell} · {c.peak ?? '—'} m/s · {c.hours ?? 0}/72 h · source {c.state} ·{' '}
+                      {c.cell} · {c.peak ?? '—'} m/s · {c.hours ?? 0}/72 h · source {c.state}
+                      {c.stale && c.state !== 'stale' && ' · stale'} ·{' '}
                       {c.hours === 72 ? 'Full support' : 'Incomplete'}
                     </strong>
                     <p>

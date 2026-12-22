@@ -444,10 +444,12 @@ export default function App() {
               </button>
               <span className="header-separator" />
               <span className="data-date">
-                {data.as_of
-                  ? (data.mode === 'demo' ? 'Reference scenario date · ' : 'Data as of ') +
-                    dateLabel(data.as_of)
-                  : 'Awaiting observations'}
+                {page === 'review' && local
+                  ? 'Local workstation'
+                  : data.as_of
+                    ? (data.mode === 'demo' ? 'Reference scenario date · ' : 'Data as of ') +
+                      dateLabel(data.as_of)
+                    : 'Awaiting observations'}
               </span>
             </div>
           )}

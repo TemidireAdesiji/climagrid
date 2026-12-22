@@ -56,6 +56,11 @@ export function ForecastPage({ data, onImport, onAsset }: ForecastProps) {
   return (
     <>
       <PageHeading title="Stress forecast">
+        {data.mode === 'utility' && data.storage_mode === 'workstation' && (
+          <a href="#review" className="btn">
+            NWS gust review
+          </a>
+        )}
         {data.mode === 'utility' && data.as_of && (
           <button className="btn" onClick={() => onImport('forecast')}>
             <Upload size={15} />
