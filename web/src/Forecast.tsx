@@ -17,19 +17,19 @@ import { EmptyPanel, PageHeading } from './ui'
 interface ForecastProps {
   data: Workspace
   onImport: (kind: ImportKind) => void
-  onAsset: (id: string) => void
+  onAsset: (id: string, date: string) => void
 }
 
 export function ForecastPage({ data, onImport, onAsset }: ForecastProps) {
   const [id, setId] = useState(''),
     [horizon, setHorizon] = useState(7),
-    [index, setIndex] = useState(0)
+    [day, setDay] = useState('')
   const focused = data.assets.find((a) => a.asset_id === id)
   const series = focused ?? data
   const history = recentHistory(series.history, 7)
   const cutoff = Date.parse((data.as_of ?? '').slice(0, 10)) + horizon * 86400000
   const forecast = series.forecast.filter((p) => Date.parse(p.date) <= cutoff)
-  const selected = forecast[Math.min(index, forecast.length - 1)]
+  const selected = day ? forecast.find((p) => p.date === day) : forecast[0]
   const projected = selected
     ? data.assets
         .flatMap((asset) => {
@@ -55,10 +55,12 @@ export function ForecastPage({ data, onImport, onAsset }: ForecastProps) {
   const peakPoint = forecast.find((p) => p.score === peak)
   return (
     <>
-      <PageHeading
-        title="Stress forecast"
-        subtitle="Compare daily exposure and find the equipment driving each day’s outlook."
-      >
+      <PageHeading title="Stress forecast">
+        {data.mode === 'utility' && data.storage_mode === 'workstation' && (
+          <a href="#review" className="btn">
+            NWS gust review
+          </a>
+        )}
         {data.mode === 'utility' && data.as_of && (
           <button className="btn" onClick={() => onImport('forecast')}>
             <Upload size={15} />
@@ -80,7 +82,7 @@ export function ForecastPage({ data, onImport, onAsset }: ForecastProps) {
                 value={id}
                 onChange={(e) => {
                   setId(e.target.value)
-                  setIndex(0)
+                  setDay('')
                 }}
               >
                 <option value="">Fleet mean</option>
@@ -98,7 +100,7 @@ export function ForecastPage({ data, onImport, onAsset }: ForecastProps) {
                   aria-pressed={horizon === d}
                   onClick={() => {
                     setHorizon(d)
-                    setIndex(0)
+                    setDay('')
                   }}
                 >
                   {d} days
@@ -158,20 +160,19 @@ export function ForecastPage({ data, onImport, onAsset }: ForecastProps) {
           </EmptyPanel>
         )}
       </section>
-      {forecast.length > 0 && selected && (
+      {forecast.length > 0 && (
         <section className="panel daily-panel">
           <div className="panel-head">
             <div>
               <h2>Daily inspection outlook</h2>
-              <p>Select a date to see its leading exposures.</p>
             </div>
           </div>
           <div className="day-strip" role="group" aria-label="Outlook date">
-            {forecast.map((p, i) => (
+            {forecast.map((p) => (
               <button
                 key={p.date}
-                onClick={() => setIndex(i)}
-                aria-pressed={p.date === selected.date}
+                onClick={() => setDay(p.date)}
+                aria-pressed={p.date === selected?.date}
               >
                 <span>{dateLabel(p.date, { weekday: 'short' })}</span>
                 <strong>{dateLabel(p.date, { month: 'short', day: 'numeric' })}</strong>
@@ -181,50 +182,63 @@ export function ForecastPage({ data, onImport, onAsset }: ForecastProps) {
               </button>
             ))}
           </div>
-          <div className="daily-heading">
-            <h3>{dateLabel(selected.date, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>
-            <span>
-              {projected.filter((a) => a.score >= 70).length} high exposure · {projected.length}{' '}
-              scored
-            </span>
-          </div>
-          <div className="forecast-rows">
-            {projected.slice(0, 5).map(({ asset, score, driver }) => (
-              <button key={asset.asset_id} onClick={() => onAsset(asset.asset_id)}>
+          {!selected ? (
+            <p role="status">Date unavailable. Choose another day.</p>
+          ) : (
+            <>
+              <div className="daily-heading">
+                <h3>
+                  {dateLabel(selected.date, { weekday: 'long', month: 'long', day: 'numeric' })}
+                </h3>
                 <span>
-                  <strong>{asset.name}</strong>
-                  <small>
-                    {asset.asset_id} · {driver || asset.area || asset.asset_type}
-                  </small>
+                  {projected.filter((a) => a.score >= 70).length} high exposure · {projected.length}{' '}
+                  scored
                 </span>
-                <span
-                  className={
-                    'score-chip ' + (score >= 70 ? 'high' : score >= 40 ? 'elevated' : 'low')
-                  }
-                >
-                  {score}
-                </span>
-                <ChevronRight size={15} />
-              </button>
-            ))}
-          </div>
+              </div>
+              <div className="forecast-rows">
+                {projected.slice(0, 5).map(({ asset, score, driver }) => (
+                  <button
+                    key={asset.asset_id}
+                    onClick={() => onAsset(asset.asset_id, selected.date)}
+                  >
+                    <span>
+                      <strong>{asset.name}</strong>
+                      <small>
+                        {asset.asset_id} · {driver || 'Driver unavailable'}
+                      </small>
+                    </span>
+                    <span
+                      className={
+                        'score-chip ' + (score >= 70 ? 'high' : score >= 40 ? 'elevated' : 'low')
+                      }
+                    >
+                      {score}
+                    </span>
+                    <ChevronRight size={15} />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </section>
       )}
       <div className="method-note">
         <Info size={18} />
         <div>
-          <strong>{source}</strong>
-          <p>
-            {synthetic
-              ? 'The engine applies the same screening rules to seven days of synthetic hourly weather after the demo’s observation period.'
-              : baseline
-                ? 'The baseline carries each scored asset’s latest daily value through the next seven days. Import a forecast weather CSV to evaluate changing conditions.'
-                : data.forecast.length
-                  ? 'Scores use the forecast hours supplied for each asset. Missing indicators and sites are excluded from each daily fleet mean.'
-                  : 'An equipment register and hourly observations establish the starting point for an outlook.'}{' '}
-            Values describe environmental exposure. Use equipment condition and loading when
-            planning fieldwork.
-          </p>
+          <details>
+            <summary>How the outlook works</summary>
+            <p>
+              {synthetic
+                ? 'The engine applies the same screening rules to seven days of synthetic hourly weather after the demo’s observation period.'
+                : baseline
+                  ? 'The baseline carries each scored asset’s latest daily value through the next seven days. Import a forecast weather CSV to evaluate changing conditions.'
+                  : data.forecast.length
+                    ? 'Scores use the forecast hours supplied for each asset. Missing indicators and sites are excluded from each daily fleet mean.'
+                    : 'An equipment register and hourly observations establish the starting point for an outlook.'}{' '}
+              Values describe environmental exposure. Use equipment condition and loading when
+              planning fieldwork.
+            </p>
+          </details>
         </div>
         <a href="#methodology" aria-label="Open forecast methodology">
           <CircleHelp size={17} />

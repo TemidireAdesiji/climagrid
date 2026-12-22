@@ -18,14 +18,26 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: 'npm run build && python e2e/serve.py',
-    env: {
-      PATH: [venvBin, process.env.PATH].join(delimiter),
-      CLIMAGRID_E2E_PORT: String(port),
+  webServer: [
+    {
+      command: 'npm run build && python e2e/serve.py',
+      env: {
+        PATH: [venvBin, process.env.PATH].join(delimiter),
+        CLIMAGRID_E2E_PORT: String(port),
+      },
+      url: baseURL + '/api/health',
+      timeout: 120_000,
+      reuseExistingServer: false,
     },
-    url: baseURL + '/api/health',
-    timeout: 120_000,
-    reuseExistingServer: false,
-  },
+    {
+      command: 'python e2e/workstation.py',
+      env: {
+        PATH: [venvBin, process.env.PATH].join(delimiter),
+        PYTHONPATH: resolve('..'),
+        CLIMAGRID_E2E_PORT: String(port),
+      },
+      url: 'http://127.0.0.1:' + (port + 1) + '/api/health',
+      timeout: 120000,
+    },
+  ],
 })

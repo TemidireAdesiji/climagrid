@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
+  Wind,
   BookOpen,
   Building2,
   Check,
@@ -23,6 +24,7 @@ import { loadWorkspace, resetDemo, selectWorkspace } from './api'
 import type { ImportKind, Workspace, WorkspaceMode } from './types'
 import { dateLabel, isReview } from './format'
 import { Overview, TerritoryPage } from './Overview'
+import { WeatherReview } from './WeatherReview'
 import { ForecastPage } from './Forecast'
 import { Methodology } from './Methodology'
 import { AssetDetail } from './workflows/AssetRecord'
@@ -37,6 +39,7 @@ const pages = {
   map: { label: 'Territory map', title: 'Territory map', icon: MapIcon },
   assets: { label: 'Asset inventory', title: 'Asset inventory', icon: Layers3 },
   inspections: { label: 'Inspections', title: 'Inspection queue', icon: ClipboardCheck },
+  review: { label: '72-hour review', title: '72-hour review', icon: Wind },
   forecast: { label: 'Stress forecast', title: 'Stress forecast', icon: Activity },
   reports: { label: 'Reports', title: 'Maintenance reports', icon: FileText },
   methodology: { label: 'Methodology', title: 'Methodology', icon: BookOpen },
@@ -212,6 +215,9 @@ function WorkspaceDialog({
   )
 }
 
+type Selection =
+  { origin: 'register'; id: string } | { origin: 'outlook'; id: string; date: string }
+
 export default function App() {
   const [page, setPage] = useState<Page>(currentPage)
   const [data, setData] = useState<Workspace | null>(null)
@@ -219,7 +225,7 @@ export default function App() {
     [attempt, setAttempt] = useState(0)
   const [showNav, setShowNav] = useState(false),
     [switching, setSwitching] = useState(false)
-  const [detail, setDetail] = useState<string | null>(null),
+  const [detail, setDetail] = useState<Selection | null>(null),
     [importKind, setImportKind] = useState<ImportKind | null>(null)
   const [publicWeather, setPublicWeather] = useState(false)
   const [announcement, setAnnouncement] = useState('')
@@ -295,6 +301,7 @@ export default function App() {
     }
   }, [showNav])
   const onUpdate = (v: Workspace) => {
+    if (data?.mode !== v.mode) setDetail(null)
     setData(v)
     setAnnouncement('Workspace updated')
   }
@@ -302,15 +309,22 @@ export default function App() {
     setImportKind(kind)
     setAnnouncement('')
   }
-  const selected = data?.assets.find((a) => a.asset_id === detail)
+  const selected = data?.assets.find((a) => a.asset_id === detail?.id)
   const openWorkspace = () => {
     setShowNav(false)
     setSwitching(true)
   }
+  const local = data?.storage_mode === 'workstation' && data.mode === 'utility' && !data.public_demo
   const currentTitle = pages[page].label
   const needsReview = data?.assets.filter(isReview).length ?? 0
   const props = data
-    ? { data, onAsset: setDetail, onImport, onUpdate, onWeather: () => setPublicWeather(true) }
+    ? {
+        data,
+        onAsset: (id: string) => setDetail({ origin: 'register', id }),
+        onImport,
+        onUpdate,
+        onWeather: () => setPublicWeather(true),
+      }
     : null
   return (
     <div className="app-shell">
@@ -365,7 +379,7 @@ export default function App() {
           />
           <NavGroup
             label="Analysis"
-            items={['forecast', 'reports']}
+            items={local ? ['review', 'forecast', 'reports'] : ['forecast', 'reports']}
             current={page}
             needsReview={needsReview}
             onNavigate={() => setShowNav(false)}
@@ -419,18 +433,23 @@ export default function App() {
           {data && (
             <div className="header-right">
               <button
+                aria-label={
+                  data.mode === 'demo' ? 'Demo workspace · Synthetic demo' : 'Utility workspace'
+                }
                 className={'mode-pill ' + (data.mode === 'demo' ? '' : 'utility-pill')}
                 onClick={openWorkspace}
               >
                 {data.mode === 'demo' ? <FlaskConical size={13} /> : <Grid2X2 size={13} />}{' '}
-                {data.mode === 'demo' ? 'Demo workspace' : 'Utility workspace'}
+                {data.mode === 'demo' ? 'Synthetic demo' : 'Utility workspace'}
               </button>
               <span className="header-separator" />
               <span className="data-date">
-                {data.as_of
-                  ? (data.mode === 'demo' ? 'Reference scenario date · ' : 'Data as of ') +
-                    dateLabel(data.as_of)
-                  : 'Awaiting observations'}
+                {page === 'review' && local
+                  ? 'Local workstation'
+                  : data.as_of
+                    ? (data.mode === 'demo' ? 'Reference scenario date · ' : 'Data as of ') +
+                      dateLabel(data.as_of)
+                    : 'Awaiting observations'}
               </span>
             </div>
           )}
@@ -446,7 +465,9 @@ export default function App() {
             </aside>
           )}
           {data?.mode === 'demo' && data.as_of && (
-            <p className="mobile-scenario-date">Reference scenario date · {dateLabel(data.as_of)}</p>
+            <p className="mobile-scenario-date">
+              Reference scenario date · {dateLabel(data.as_of)}
+            </p>
           )}
           {!data && (
             <div className="load-state" role="status">
@@ -479,8 +500,25 @@ export default function App() {
               {page === 'assets' && <Inventory {...props} />}
               {page === 'inspections' && <Inspections {...props} />}
               {page === 'forecast' && (
-                <ForecastPage data={data} onImport={onImport} onAsset={setDetail} />
+                <ForecastPage
+                  data={data}
+                  onImport={onImport}
+                  key={data.mode}
+                  onAsset={(id, date) => setDetail({ origin: 'outlook', id, date })}
+                />
               )}
+              {page === 'review' &&
+                (local ? (
+                  <WeatherReview />
+                ) : (
+                  <section className="panel weather-panel">
+                    <h1>72-hour review</h1>
+                    <p>Open My utility on a local workstation to review NWS forecasts.</p>
+                    <a className="btn" href="#forecast">
+                      Stress forecast
+                    </a>
+                  </section>
+                ))}
               {page === 'reports' && <Reports {...props} />}
               {page === 'methodology' && <Methodology data={data} />}
             </>
@@ -488,7 +526,14 @@ export default function App() {
         </main>
       </div>
       {switching && data && (
-        <WorkspaceDialog data={data} onClose={() => setSwitching(false)} onChange={onUpdate} />
+        <WorkspaceDialog
+          data={data}
+          onClose={() => setSwitching(false)}
+          onChange={(v) => {
+            setDetail(null)
+            onUpdate(v)
+          }}
+        />
       )}
       {importKind && data && (
         <ImportDialog
@@ -509,6 +554,7 @@ export default function App() {
         <AssetDetail
           data={data}
           asset={selected}
+          outlookDate={detail?.origin === 'outlook' ? detail.date : undefined}
           onClose={() => setDetail(null)}
           onUpdate={onUpdate}
         />

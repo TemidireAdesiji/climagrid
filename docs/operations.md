@@ -161,3 +161,123 @@ npm run test:e2e
 ```
 
 The Playwright suite builds the application, starts it with a disposable SQLite directory, exercises the crew workflow and checks the desktop, tablet and phone layouts. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to use an existing Chromium installation.
+
+### Reading an outlook
+
+Choose a UTC calendar day under **Stress forecast**. Opening a row shows that day's
+method, score and driver first. Missing values remain unavailable. The separate
+observation section contains the latest site timestamp, current observation-day
+score, measured inputs, coverage and review guidance. A site last seen before the
+workspace observation day can have an unknown current score. Opening from inventory,
+the map or inspections starts with observations. Inspection edits never change
+weather evidence.
+
+### Local forecast archive and recovery
+
+Stop the service before upgrading. Back up the whole private data directory
+(including SQLite WAL files) with restricted permissions. The first launch
+creates missing tables and indexes in a single transaction. To roll back, stop
+the service, move the upgraded directory aside, restore the complete pre-upgrade
+copy to a clean directory, and start the prior code and matching web build.
+Later decisions will remain only in the upgraded copy. Never overlay a backup
+onto a live database.
+
+The [gridpoint FAQ](https://weather-gov.github.io/api/gridpoints) defines
+ISO 8601 supports and nullable values. The local archive keeps canonical JSON,
+issue time when known, first receipt, parser revision and original intervals.
+Only windGust and windSpeed are normalized (km/h divided by 3.6, or m/s).
+They stay separate from the daily exposure engine. Conflicting overlaps are
+quarantined. A peak spanning a window edge is shown as possible, with its
+timing unresolved. Exact coverage is the union of fully supported intervals.
+The archive retains eight recent versions per cell, every version pinned by
+a saved review and 64 checks per target. Keep disk space available for retained
+reviews. Reset and expiry cascade through workspace-owned records.
+
+### Opt-in NWS retrieval
+
+Run one loopback process with `climagrid-dashboard --local-workspace` and open
+**My utility → 72-hour review**. Only use distribution_line, overhead_line or
+overhead_distribution_line for confirmed overhead distribution assets in this
+workflow. Other classes are excluded. Check the coordinates, then approve them
+before Refresh now or Enable schedule. Importing different locations requires
+new consent. Disable schedule stops future checks. Reload saved data is offline.
+The public and browser-isolated servers do not register these routes.
+
+The [NWS API](https://www.weather.gov/documentation/services-web-api) receives
+latitude and longitude rounded to four decimal places on point lookups, and
+office and grid indices on cell checks, plus normal HTTP headers, a project
+User-Agent and available cache validators. Network peers also see connection
+metadata. No asset keys or notes are sent. The client validates the HTTPS
+grid link, refuses redirects, rechecks mappings after seven days and processes
+one request at a time. Connect/read timeouts are 4/12 seconds. Up to two retries
+use backoff and Retry-After. Long delays defer the provider. The service polls
+the optional schedule each minute and reserves the next slot before fetching.
+Use one workstation process per data directory.
+
+The 72 elapsed hours start at decision time, independent of observations and
+uploaded scenarios. A successful check does not reset the source age. Late
+older issues cannot displace a newer covered forecast. Missing issue times
+leave age unknown. Unavailable, stale and last-good values require manual
+review. Set a local age limit before enabling watches. No default threshold is
+supplied. This is inspection planning support only.
+
+### Frozen gust reviews
+
+On the workstation, refresh once for levels and again after the forecast
+changes for differences. Choose a zone, elapsed window, area and capacity, then
+**Save review**. A custom interval can start on the next whole UTC hour to
+avoid clipping hourly peaks. This can leave less than 72 hours available.
+Time arithmetic is in UTC even when the local offset changes. A review is a
+snapshot. Reload saved reviews to see newer automatic snapshots.
+
+The map, list, evidence drawer and printable HTML use one review ID. Keep the
+brief private. Full comparable support is required for a change from the
+preceding distinct cell version. A clipped maximum may belong outside the
+window. Partial lines keep their known and possible peaks in manual review.
+Among complete, available runs with known issue time, descending peak m/s
+sets the order. With an age policy stale sources are withheld. Equal peaks
+remain tied and text IDs allocate the remaining places. An explicit inclusion
+with a reason consumes capacity first. No work is dispatched.
+
+The optional rule covers one area and one rolling elapsed interval per
+workstation. Set an age limit, choose a comparison and enter a utility-approved
+gust threshold. Saving replaces the running rule and starts local evaluation
+on refresh. Disable it from the same panel. A change of rule starts a separate
+episode history. Unknown inputs cannot clear an episode. Confirmed clearance
+or expiry closes it. Inspect the affected IDs together because sites sharing
+a cell do not supply independent weather estimates. No email is sent.
+
+### Recording findings and comparing fixed lists
+
+Before saving a review, enter the utility list in rank order, one exact text
+key per line, plus the follow-up hours. Both lists, capacity, tie rule,
+overrides, eligibility, decision and cutoff are immutable. Open that review
+to record visits or append corrections. Status in the daily inspection queue
+is independent. Even a completed task has unknown findings until verified.
+Under actionability/1 use confirmed actionable for a field-confirmed condition
+requiring action under the agreed rubric, and no actionable finding for a
+conclusive negative. Inaccessible, inconclusive, skipped and pending remain
+unknown. The source, category, time, minutes and optional note are local.
+
+The first conclusive visit in [decision, cutoff) after supersession counts
+once per site per list. Evidence available later can change the follow-up
+report, never the order or brief. Each list of size n shows [F/n, (F+U)/n]
+with F confirmed and U unknown, and flags underfill below K. A difference
+is shown only for two nonempty fully verified lists. Review the union and
+outside checks separately. These data alone cannot estimate a territory-wide
+miss rate. **Frozen lists and GIS check** reconciles an exported point copy
+using exact text asset_id. It never imports notes or changes geometry. No
+vendor compatibility certification is implied.
+
+For prespecified studies the local POST /api/reviews design object also accepts
+probabilities (a map from every eligible ID to its nonzero inclusion probability),
+sampled (the realized ID list) for independent Bernoulli sampling, or feeders
+(a map covering every eligible ID) for a complete paired census. Freeze these
+before visits. With complete sampled response, the Horvitz–Thompson estimate
+sums 1/p over sampled positives in the list and divides by actual list size.
+Its design variance estimate sums (1-p)/p² over those positives and divides
+by n². A sparse sample can produce unstable estimates, even above one. Missing
+responses suppress weighting. For complete paired lists with at least ten
+independent feeders overall and five in each list, the exploratory 95% interval
+uses 2,000 paired feeder bootstrap resamples. Establish independence externally
+before providing feeders. Otherwise use descriptive counts and bounds.

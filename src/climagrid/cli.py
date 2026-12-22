@@ -375,3 +375,28 @@ def screen(assets: Path, weather: Path, id_field: str, output: Path) -> None:
         raise click.ClickException(str(exc)) from exc
     scored = sum(asset["score"] is not None for asset in result["assets"])
     click.echo(f"{result['policy']} · {scored} of {len(result['assets'])} scored · {output}")
+
+
+@main.command("corridors")
+@click.option("--lines",required=True,type=click.Path(exists=True,dir_okay=False,path_type=Path))
+@click.option("--study",required=True,type=click.Path(exists=True,dir_okay=False,path_type=Path))
+@click.option("--id-field",default="asset_id",show_default=True)
+@click.option("--output",required=True,type=click.Path(dir_okay=False,path_type=Path))
+def corridor_study(lines:Path,study:Path,id_field:str,output:Path) -> None:
+    """Run an opt-in offline storm comparison on WGS84 LineStrings."""
+    import json
+
+    from climagrid.corridors import corridors
+    from climagrid.operations.imports import MAX_FILE_BYTES
+    from climagrid.study import compare
+
+    try:
+        with lines.open("rb") as stream:
+            selections=corridors(stream.read(MAX_FILE_BYTES+1),id_field)
+        design=json.loads(study.read_text(encoding="utf-8-sig"))
+        result=json.dumps(compare(selections,design),indent=2,allow_nan=False,sort_keys=True)
+        with output.open("x",encoding="utf-8") as dst:
+            dst.write(result)
+    except (ValueError,OSError,KeyError,TypeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Offline research only · {len(selections)} corridors · {output}")

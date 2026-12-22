@@ -52,14 +52,14 @@ export function PageHeading({
   action,
 }: {
   title: string
-  children: ReactNode
+  children?: ReactNode
   action?: ReactNode
 }) {
   return (
     <header className="wf-page-heading">
       <div>
         <h1>{title}</h1>
-        <p>{children}</p>
+        {children && <p>{children}</p>}
       </div>
       {action}
     </header>
@@ -121,11 +121,13 @@ export function Dialog({
   const label = useId()
   useEffect(() => {
     const dialog = ref.current!
+    const opener = document.activeElement
     const original = document.body.style.overflow
     dialog.showModal()
     document.body.style.overflow = 'hidden'
     return () => {
       dialog.close()
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
       document.body.style.overflow = original
     }
   }, [])

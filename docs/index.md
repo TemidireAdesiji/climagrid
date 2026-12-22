@@ -37,6 +37,7 @@ Small utilities can review the inputs behind inspection candidates, use the resu
 
 getting_started
 operations
+corridors
 public_demo
 evaluation
 engineering_audit

@@ -215,11 +215,13 @@ export function Overview({ data, onAsset, onImport, onWeather }: ViewProps) {
         {data.name}
         {data.mode === 'demo' && !data.public_demo && <small>Synthetic dataset</small>}
       </div>
-      <PageHeading
-        title="System overview"
-        subtitle="Environmental exposure and inspection priorities across your service territory."
-      >
+      <PageHeading title="System overview">
         <ImportButton onClick={() => onImport('assets')} />
+        {data.mode === 'utility' && data.storage_mode === 'workstation' && (
+          <a href="#review" className="btn">
+            72-hour review
+          </a>
+        )}
         <a className="btn primary" href="#reports">
           <FileText size={15} />
           Generate report
@@ -366,7 +368,11 @@ export function Overview({ data, onAsset, onImport, onWeather }: ViewProps) {
             </span>
           </div>
           <div className="overview-chart">
-            <StressChart synthetic={data.mode === 'demo'} history={sevenHistory} forecast={data.forecast} />
+            <StressChart
+              synthetic={data.mode === 'demo'}
+              history={sevenHistory}
+              forecast={data.forecast}
+            />
           </div>
           <footer className="chart-footer">
             <ChartKey synthetic={data.mode === 'demo'} />
@@ -400,10 +406,7 @@ export function TerritoryPage({ data, onAsset, onImport }: ViewProps) {
   )
   return (
     <>
-      <PageHeading
-        title="Territory map"
-        subtitle="Locate equipment and open a site record to review its environmental exposure."
-      >
+      <PageHeading title="Territory map">
         <ImportButton onClick={() => onImport('assets')} />
       </PageHeading>
       <section className="panel">

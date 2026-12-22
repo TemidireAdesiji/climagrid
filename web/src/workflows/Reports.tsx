@@ -52,10 +52,16 @@ export function Reports({ data, onAsset }: ViewProps) {
   const query = '?scope=' + scope + '&mode=' + data.mode
   return (
     <section className="wf-page">
-      <PageHeading title="Maintenance reports">
-        Prepare an inspection brief for field crews or export a register for your work-management
-        system.
-      </PageHeading>
+      <PageHeading
+        title="Maintenance reports"
+        action={
+          data.storage_mode === 'workstation' && data.mode === 'utility' ? (
+            <a className="btn" href="#review">
+              Saved gust briefs
+            </a>
+          ) : undefined
+        }
+      />
       <div className="report-layout">
         <section className="wf-panel report-options">
           <div className="wf-panel-title">
@@ -92,7 +98,9 @@ export function Reports({ data, onAsset }: ViewProps) {
               <div>
                 <dt>Weather inputs</dt>
                 <dd>
-                  {data.mode === 'demo' ? 'Synthetic demonstration data' : 'Utility workspace records'}
+                  {data.mode === 'demo'
+                    ? 'Synthetic demonstration data'
+                    : 'Utility workspace records'}
                 </dd>
               </div>
             </dl>
@@ -177,7 +185,8 @@ export function Reports({ data, onAsset }: ViewProps) {
                 : scope === 'scheduled'
                   ? 'Scheduled field inspections'
                   : 'Priority inspection list'}{' '}
-              <span>·</span> {data.mode === 'demo' && 'Reference scenario date · '}{dateLabel(data.as_of)}
+              <span>·</span> {data.mode === 'demo' && 'Reference scenario date · '}
+              {dateLabel(data.as_of)}
             </p>
           </div>
           <div className="paper-summary">
@@ -218,8 +227,8 @@ export function Reports({ data, onAsset }: ViewProps) {
           )}
           <div className="paper-note">
             <FileText size={14} />
-            {data.mode === 'demo' ? 'Synthetic demonstration data' : 'Utility workspace'} · Environmental
-            screening
+            {data.mode === 'demo' ? 'Synthetic demonstration data' : 'Utility workspace'} ·
+            Environmental screening
           </div>
         </section>
       </div>

@@ -38,6 +38,8 @@ from .imports import (
     ImportProblem,
     parse_upload,
 )
+from .local import register
+from .provider import Provider
 from .reports import csv_report, html_report, pdf_renderer, report_assets
 from .store import DemoFull, WorkspaceChanged, WorkspaceStore, cached_demo
 
@@ -103,14 +105,19 @@ def create_app(
             "storage_mode": "workstation" if local_workspace else "browser",
         }
 
+    provider = Provider(store) if local_workspace else None
+
     async def sweep():
         while True:
             await asyncio.sleep(60)
-            await asyncio.to_thread(store.expire)
+            if provider:
+                await asyncio.to_thread(provider.tick, store.local_session())
+            else:
+                await asyncio.to_thread(store.expire)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        if not public_demo:
+        if not public_demo and not provider:
             yield
             return
         store.expire()
@@ -130,7 +137,8 @@ def create_app(
         openapi_url=None,
     )
 
-    if local_workspace:
+    if provider:
+        register(app, provider, store.local_session())
         app.add_middleware(
             TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"]
         )
