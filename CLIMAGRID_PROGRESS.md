@@ -36,3 +36,8 @@ E verified. Exact role selection passed. npm run test:e2e passed all 16 with the
 Acceptance and risks — separate research-only geometry and weather sampling, avoid future context leakage, account for missing pixels and history, compare fixed storm and region splits without changing production ranking. First test deterministic LineStrings and point regression.
 
 F geometry verified first. pytest tests/test_corridors.py tests/test_assets -q --no-cov --tb=short passed 34 after implementing the previously missing module. Ruff and mypy passed. The independent reader preserves the original geometry and text key and rejects multipart records and dateline crossings. Next apply as-of layer vintages, offline storm comparisons and the final audits.
+
+F verified. Added corridors.py, context.py, study.py, opt-in CLI, synthetic example, docs/corridors.md, index and geometry/study tests. After correcting the example generator to emit GeoJSON arrays rather than tuples, pytest tests/test_study.py tests/test_corridors.py tests/test_cli.py tests/test_assets -q --no-cov --tb=short passed 48. Ruff and mypy passed. Ran the documented synthetic command in /workspace/offline-study. Two lines available at gust and wetness, one at canopy. Outcomes unknown. The mean is length-normalized, context is a prespecified tie-breaker, no field or production change. No storage migration. Retire offline outputs to roll back.
+
+## Final audits in progress
+Check complete offline suite, browser build and replay, UI widths and evidence, schema and consent safeguards, working tree and local delivery.
