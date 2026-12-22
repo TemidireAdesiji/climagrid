@@ -192,3 +192,31 @@ timing unresolved. Exact coverage is the union of fully supported intervals.
 The archive retains eight recent versions per cell, every version pinned by
 a saved review and 64 checks per target. Keep disk space available for retained
 reviews. Reset and expiry cascade through workspace-owned records.
+
+### Opt-in NWS retrieval
+
+Run one loopback process with `climagrid-dashboard --local-workspace` and open
+**My utility → 72-hour review**. Only use distribution_line, overhead_line or
+overhead_distribution_line for confirmed overhead distribution assets in this
+workflow. Other classes are excluded. Check the coordinates, then approve them
+before Refresh now or Enable schedule. Importing different locations requires
+new consent. Disable schedule stops future checks. Reload saved data is offline.
+The public and browser-isolated servers do not register these routes.
+
+The [NWS API](https://www.weather.gov/documentation/services-web-api) receives
+latitude and longitude rounded to four decimal places on point lookups, and
+office and grid indices on cell checks, plus normal HTTP headers, a project
+User-Agent and available cache validators. Network peers also see connection
+metadata. No asset keys or notes are sent. The client validates the HTTPS
+grid link, refuses redirects, rechecks mappings after seven days and processes
+one request at a time. Connect/read timeouts are 4/12 seconds. Up to two retries
+use backoff and Retry-After. Long delays defer the provider. The service polls
+the optional schedule each minute and reserves the next slot before fetching.
+Use one workstation process per data directory.
+
+The 72 elapsed hours start at decision time, independent of observations and
+uploaded scenarios. A successful check does not reset the source age. Late
+older issues cannot displace a newer covered forecast. Missing issue times
+leave age unknown. Unavailable, stale and last-good values require manual
+review. Set a local age limit before enabling watches. No default threshold is
+supplied. This is inspection planning support only.

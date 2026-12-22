@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
+  Wind,
   BookOpen,
   Building2,
   Check,
@@ -23,6 +24,7 @@ import { loadWorkspace, resetDemo, selectWorkspace } from './api'
 import type { ImportKind, Workspace, WorkspaceMode } from './types'
 import { dateLabel, isReview } from './format'
 import { Overview, TerritoryPage } from './Overview'
+import { WeatherReview } from './WeatherReview'
 import { ForecastPage } from './Forecast'
 import { Methodology } from './Methodology'
 import { AssetDetail } from './workflows/AssetRecord'
@@ -37,6 +39,7 @@ const pages = {
   map: { label: 'Territory map', title: 'Territory map', icon: MapIcon },
   assets: { label: 'Asset inventory', title: 'Asset inventory', icon: Layers3 },
   inspections: { label: 'Inspections', title: 'Inspection queue', icon: ClipboardCheck },
+  review: { label: '72-hour review', title: '72-hour review', icon: Wind },
   forecast: { label: 'Stress forecast', title: 'Stress forecast', icon: Activity },
   reports: { label: 'Reports', title: 'Maintenance reports', icon: FileText },
   methodology: { label: 'Methodology', title: 'Methodology', icon: BookOpen },
@@ -311,6 +314,7 @@ export default function App() {
     setShowNav(false)
     setSwitching(true)
   }
+  const local = data?.storage_mode === 'workstation' && data.mode === 'utility' && !data.public_demo
   const currentTitle = pages[page].label
   const needsReview = data?.assets.filter(isReview).length ?? 0
   const props = data
@@ -375,7 +379,7 @@ export default function App() {
           />
           <NavGroup
             label="Analysis"
-            items={['forecast', 'reports']}
+            items={local ? ['review', 'forecast', 'reports'] : ['forecast', 'reports']}
             current={page}
             needsReview={needsReview}
             onNavigate={() => setShowNav(false)}
@@ -501,6 +505,18 @@ export default function App() {
                   onAsset={(id, date) => setDetail({ origin: 'outlook', id, date })}
                 />
               )}
+              {page === 'review' &&
+                (local ? (
+                  <WeatherReview />
+                ) : (
+                  <section className="panel weather-panel">
+                    <h1>72-hour review</h1>
+                    <p>Open My utility on a local workstation to review NWS forecasts.</p>
+                    <a className="btn" href="#forecast">
+                      Stress forecast
+                    </a>
+                  </section>
+                ))}
               {page === 'reports' && <Reports {...props} />}
               {page === 'methodology' && <Methodology data={data} />}
             </>

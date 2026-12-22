@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from .gridpoint import PARSER, parse, utc
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS refresh_policy (workspace TEXT PRIMARY KEY REFERENCES workspace(key) ON DELETE CASCADE, approval TEXT, minutes INTEGER, age REAL, due TEXT, result TEXT, retry TEXT);
 CREATE TABLE IF NOT EXISTS mapping (
  id INTEGER PRIMARY KEY, workspace TEXT REFERENCES workspace(key) ON DELETE CASCADE,
  asset TEXT NOT NULL, geometry TEXT NOT NULL, provider TEXT DEFAULT 'NWS',

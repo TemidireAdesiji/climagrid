@@ -1,6 +1,6 @@
 import type { Asset, ImportKind, Status, Workspace, WorkspaceMode } from './types'
 
-async function request(url: string, init?: RequestInit): Promise<Workspace> {
+export async function request<T = Workspace>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     credentials: 'same-origin',
     ...init,
