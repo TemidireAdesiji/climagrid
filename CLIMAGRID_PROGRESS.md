@@ -34,3 +34,5 @@ E verified. Exact role selection passed. npm run test:e2e passed all 16 with the
 
 ## F in progress
 Acceptance and risks — separate research-only geometry and weather sampling, avoid future context leakage, account for missing pixels and history, compare fixed storm and region splits without changing production ranking. First test deterministic LineStrings and point regression.
+
+F geometry verified first. pytest tests/test_corridors.py tests/test_assets -q --no-cov --tb=short passed 34 after implementing the previously missing module. Ruff and mypy passed. The independent reader preserves the original geometry and text key and rejects multipart records and dateline crossings. Next apply as-of layer vintages, offline storm comparisons and the final audits.
