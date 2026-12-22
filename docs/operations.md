@@ -171,3 +171,24 @@ score, measured inputs, coverage and review guidance. A site last seen before th
 workspace observation day can have an unknown current score. Opening from inventory,
 the map or inspections starts with observations. Inspection edits never change
 weather evidence.
+
+### Local forecast archive and recovery
+
+Stop the service before upgrading. Back up the whole private data directory
+(including SQLite WAL files) with restricted permissions. The first launch
+creates missing tables and indexes in a single transaction. To roll back, stop
+the service, move the upgraded directory aside, restore the complete pre-upgrade
+copy to a clean directory, and start the prior code and matching web build.
+Later decisions will remain only in the upgraded copy. Never overlay a backup
+onto a live database.
+
+The [gridpoint FAQ](https://weather-gov.github.io/api/gridpoints) defines
+ISO 8601 supports and nullable values. The local archive keeps canonical JSON,
+issue time when known, first receipt, parser revision and original intervals.
+Only windGust and windSpeed are normalized (km/h divided by 3.6, or m/s).
+They stay separate from the daily exposure engine. Conflicting overlaps are
+quarantined. A peak spanning a window edge is shown as possible, with its
+timing unresolved. Exact coverage is the union of fully supported intervals.
+The archive retains eight recent versions per cell, every version pinned by
+a saved review and 64 checks per target. Keep disk space available for retained
+reviews. Reset and expiry cascade through workspace-owned records.

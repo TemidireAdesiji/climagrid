@@ -14,6 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .analytics import POLICY, analyze_assets
+from .archive import SCHEMA
 from .demo import DEMO_INSPECTIONS, demo_snapshot
 from .imports import MAX_ASSETS, MAX_OBSERVATIONS, ImportProblem
 from .reports import _cell
@@ -48,7 +49,9 @@ class WorkspaceStore:
         self.path = directory / "operations.sqlite3"
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
-            db.executescript("""
+            db.executescript(
+                """
+                BEGIN IMMEDIATE;
                 CREATE TABLE IF NOT EXISTS expiry (key TEXT PRIMARY KEY, deadline INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS workspace (
                     key TEXT PRIMARY KEY, mode TEXT NOT NULL DEFAULT 'demo',
@@ -67,12 +70,16 @@ class WorkspaceStore:
                     planned_date TEXT, updated_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS event_lookup ON inspection_event(workspace_key, mode, asset_id, id);
-            """)
+            """
+                + SCHEMA
+                + "COMMIT;"
+            )
         self.path.chmod(0o600)
 
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
+        db.execute("PRAGMA foreign_keys=ON")
         db.row_factory = sqlite3.Row
         try:
             with db:
@@ -100,12 +107,14 @@ class WorkspaceStore:
             db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT 1 FROM workspace WHERE key=?", (key,)).fetchone():
                 raise WorkspaceChanged
+            revision = db.execute(
+                "SELECT revision FROM workspace WHERE key=?", (key,)
+            ).fetchone()[0]
             db.execute("DELETE FROM inspection_event WHERE workspace_key=?", (key,))
             db.execute("DELETE FROM inspection WHERE workspace_key=?", (key,))
+            db.execute("DELETE FROM workspace WHERE key=?", (key,))
             db.execute(
-                """UPDATE workspace SET revision=revision+1, mode='demo',
-                assets='[]',observations='[]',scenario='[]',analysis=NULL WHERE key=?""",
-                (key,),
+                "INSERT INTO workspace(key,revision) VALUES(?,?)", (key, revision + 1)
             )
             self._seed_demo(db, key)
 
