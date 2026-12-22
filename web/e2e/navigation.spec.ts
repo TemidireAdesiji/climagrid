@@ -85,3 +85,26 @@ test('evaluation context, reference date and import guidance are distinct', asyn
   await expect(upload).toHaveAccessibleDescription(/Use synthetic files only.*confidential/)
   await expect(page.getByRole('dialog').locator('.wf-notice')).toHaveCount(1)
 })
+
+test('leaving a resized map discards pending move events', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('/')
+  await page.locator('.geo-pin').first().waitFor()
+  // Change the container size on the frame Leaflet measures it, then leave
+  // before the debounced moveend event fires.
+  await page.locator('.map-canvas').evaluate((host) => {
+    requestAnimationFrame(() => {
+      host.style.transition = 'none'
+      host.style.height = '175px'
+    })
+    window.dispatchEvent(new Event('resize'))
+    requestAnimationFrame(() => {
+      host.style.height = ''
+      document.querySelector<HTMLAnchorElement>('nav a[href="#forecast"]')!.click()
+    })
+  })
+  await expect(page.locator('h1')).toHaveText('Stress forecast')
+  await page.waitForTimeout(300) // Leaflet defers resize moveend by 200 ms.
+  expect(errors).toEqual([])
+})
