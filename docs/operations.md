@@ -161,3 +161,13 @@ npm run test:e2e
 ```
 
 The Playwright suite builds the application, starts it with a disposable SQLite directory, exercises the crew workflow and checks the desktop, tablet and phone layouts. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to use an existing Chromium installation.
+
+### Reading an outlook
+
+Choose a UTC calendar day under **Stress forecast**. Opening a row shows that day's
+method, score and driver first. Missing values remain unavailable. The separate
+observation section contains the latest site timestamp, current observation-day
+score, measured inputs, coverage and review guidance. A site last seen before the
+workspace observation day can have an unknown current score. Opening from inventory,
+the map or inspections starts with observations. Inspection edits never change
+weather evidence.

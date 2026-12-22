@@ -18,11 +18,13 @@ const measurements: Record<string, [string, string]> = {
 
 export function AssetDetail({
   asset,
+  outlookDate,
   data,
   onClose,
   onUpdate,
 }: {
   asset: Asset
+  outlookDate?: string
   data: Workspace
   onClose: () => void
   onUpdate: (v: Workspace) => void
@@ -56,6 +58,7 @@ export function AssetDetail({
       setBusy(false)
     }
   }
+  const point = asset.forecast.find((p) => p.date === outlookDate)
   const isDemo = data.mode === 'demo'
   return (
     <Dialog title="Asset record" onClose={onClose} drawer busy={busy}>
@@ -89,123 +92,149 @@ export function AssetDetail({
       </div>
       {tab === 'evidence' && (
         <div className="wf-drawer-body">
-          <div className="wf-score-block">
-            <div>
-              <span className="eyelabel">Daily stress score</span>
-              <div className="wf-score-number">
-                {asset.score ?? '—'}
-                <small>/ 100</small>
-              </div>
-              <BandPill band={asset.band} />
-            </div>
-            <div>
-              <span className="eyelabel">Leading exposure</span>
-              <strong>{asset.driver}</strong>
-              <small>{asset.standard || 'Awaiting inputs'}</small>
-            </div>
-          </div>
-          <div className="wf-action-note">
-            <ClipboardList size={18} />
-            <div>
-              <strong>Recommended review</strong>
-              <p>{asset.action}</p>
-            </div>
-          </div>
-          <section className="wf-detail-section">
-            <h3>Measurement evidence</h3>
-            <p>
-              {asset.sample_hours} of 24 UTC hours sampled · {asset.indicator_count} available{' '}
-              {asset.indicator_count === 1 ? 'indicator' : 'indicators'}
-            </p>
-            {asset.driver_hours > 0 && asset.driver_hours < 24 && (
-              <p className="evidence-warning">
-                Partial coverage · {asset.driver} uses {asset.driver_hours} of 24 hours. The daily
-                peak may be higher.
-              </p>
-            )}
-            <details className="coverage-detail">
-              <summary>Indicator coverage</summary>
-              {asset.coverage.map((item) => (
-                <div key={item.label}>
-                  <span>
-                    {item.label}
-                    <small>
-                      {item.value === null ? 'Insufficient inputs' : item.value + ' ' + item.unit}
-                    </small>
-                  </span>
-                  <span>{item.hours} / 24 h</span>
-                </div>
-              ))}
-              <p className="wf-hint">
-                Counts include hours with all inputs for each indicator. Heat exposure requires a
-                full day.{' '}
-                {asset.driver_source && 'Leading indicator inputs · ' + asset.driver_source}
-              </p>
-            </details>
-            {asset.peak_at && (
-              <details className="coverage-detail">
-                <summary>Peak inputs · {asset.peak_at.slice(11, 16)} UTC</summary>
-                {asset.peak_inputs.map(({ field, source, value }) => {
-                  const [label, unit] = measurements[field] ?? [field, '']
-                  return (
-                    <div key={field}>
-                      <span>
-                        {label}
-                        <small>
-                          {isDemo ? 'Synthetic weather' : source || 'Source unavailable'}
-                        </small>
-                      </span>
-                      <span>
-                        {value} {unit}
-                      </span>
+          {outlookDate && (
+            <section aria-label="Selected outlook" className="outlook-evidence">
+              <h3>Outlook · {dateLabel(outlookDate)}</h3>
+              <p>{data.forecast_method}</p>
+              <div className="wf-score-block">
+                <div>
+                  <span className="eyelabel">Forecast score</span>
+                  {point?.score == null ? (
+                    <p>Score unavailable</p>
+                  ) : (
+                    <div className="wf-score-number">
+                      {point.score} <small>/ 100</small>
                     </div>
-                  )
-                })}
-                <p className="wf-hint">
-                  First hour at the maximum for {asset.driver.toLowerCase()} on{' '}
-                  {dateLabel(asset.peak_at)}. Other daily peaks may occur at a different hour.
-                </p>
-              </details>
-            )}
-            {asset.metrics.length > 0 && (
-              <dl className="wf-metrics">
-                {asset.metrics.map((m) => (
-                  <div key={m.label}>
-                    <dt>{m.label}</dt>
-                    <dd>
-                      {m.value} <small>{m.unit}</small>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {asset.asset_type === 'transformer' &&
-              asset.metrics.some((m) => m.label === 'Modeled thermal aging factor') && (
-                <p className="wf-hint">
-                  IEEE C57.91 Arrhenius factor using ambient temperature plus an assumed 25 °C
-                  hotspot rise. This separate indicator uses a 110 °C reference and does not measure
-                  the actual winding temperature.
+                  )}
+                </div>
+                <div>
+                  <span className="eyelabel">Forecast driver</span>
+                  <strong>{point?.driver || 'Driver unavailable'}</strong>
+                </div>
+              </div>
+            </section>
+          )}
+          <section aria-label="Latest observation">
+            <h3>
+              Latest observation ·{' '}
+              {asset.observed_at ? dateLabel(asset.observed_at) : 'Unavailable'}
+            </h3>
+            <div className="wf-score-block">
+              <div>
+                <span className="eyelabel">Daily stress score</span>
+                <div className="wf-score-number">
+                  {asset.score ?? '—'}
+                  <small>/ 100</small>
+                </div>
+                <BandPill band={asset.band} />
+              </div>
+              <div>
+                <span className="eyelabel">Leading exposure</span>
+                <strong>{asset.driver}</strong>
+                <small>{asset.standard || 'Awaiting inputs'}</small>
+              </div>
+            </div>
+            <div className="wf-action-note">
+              <ClipboardList size={18} />
+              <div>
+                <strong>Recommended review</strong>
+                <p>{asset.action}</p>
+              </div>
+            </div>
+            <section className="wf-detail-section">
+              <h3>Measurement evidence</h3>
+              <p>
+                {asset.sample_hours} of 24 UTC hours sampled · {asset.indicator_count} available{' '}
+                {asset.indicator_count === 1 ? 'indicator' : 'indicators'}
+              </p>
+              {asset.driver_hours > 0 && asset.driver_hours < 24 && (
+                <p className="evidence-warning">
+                  Partial coverage · {asset.driver} uses {asset.driver_hours} of 24 hours. The daily
+                  peak may be higher.
                 </p>
               )}
-            {asset.fleet_percentile != null && (
-              <details className="wf-peer">
-                <summary>
-                  Fleet-relative priority · {Math.round(asset.fleet_percentile * 100)} / 100
-                </summary>
-                <p>
-                  The original ClimaGrid report engine ranks each available indicator against other
-                  assets with that measurement. The highest of these percentiles gives a separate,
-                  fleet-relative comparison.
+              <details className="coverage-detail">
+                <summary>Indicator coverage</summary>
+                {asset.coverage.map((item) => (
+                  <div key={item.label}>
+                    <span>
+                      {item.label}
+                      <small>
+                        {item.value === null ? 'Insufficient inputs' : item.value + ' ' + item.unit}
+                      </small>
+                    </span>
+                    <span>{item.hours} / 24 h</span>
+                  </div>
+                ))}
+                <p className="wf-hint">
+                  Counts include hours with all inputs for each indicator. Heat exposure requires a
+                  full day.{' '}
+                  {asset.driver_source && 'Leading indicator inputs · ' + asset.driver_source}
                 </p>
               </details>
-            )}
-            <p className="wf-hint">
-              {isDemo
-                ? 'Synthetic hourly weather'
-                : asset.source || 'No current-day weather source'}{' '}
-              · {isDemo ? 'Reference scenario date' : 'Latest site observation'}{' '}
-              {asset.observed_at ? dateLabel(asset.observed_at) : 'unavailable'}
-            </p>
+              {asset.peak_at && (
+                <details className="coverage-detail">
+                  <summary>Peak inputs · {asset.peak_at.slice(11, 16)} UTC</summary>
+                  {asset.peak_inputs.map(({ field, source, value }) => {
+                    const [label, unit] = measurements[field] ?? [field, '']
+                    return (
+                      <div key={field}>
+                        <span>
+                          {label}
+                          <small>
+                            {isDemo ? 'Synthetic weather' : source || 'Source unavailable'}
+                          </small>
+                        </span>
+                        <span>
+                          {value} {unit}
+                        </span>
+                      </div>
+                    )
+                  })}
+                  <p className="wf-hint">
+                    First hour at the maximum for {asset.driver.toLowerCase()} on{' '}
+                    {dateLabel(asset.peak_at)}. Other daily peaks may occur at a different hour.
+                  </p>
+                </details>
+              )}
+              {asset.metrics.length > 0 && (
+                <dl className="wf-metrics">
+                  {asset.metrics.map((m) => (
+                    <div key={m.label}>
+                      <dt>{m.label}</dt>
+                      <dd>
+                        {m.value} <small>{m.unit}</small>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {asset.asset_type === 'transformer' &&
+                asset.metrics.some((m) => m.label === 'Modeled thermal aging factor') && (
+                  <p className="wf-hint">
+                    IEEE C57.91 Arrhenius factor using ambient temperature plus an assumed 25 °C
+                    hotspot rise. This separate indicator uses a 110 °C reference and does not
+                    measure the actual winding temperature.
+                  </p>
+                )}
+              {asset.fleet_percentile != null && (
+                <details className="wf-peer">
+                  <summary>
+                    Fleet-relative priority · {Math.round(asset.fleet_percentile * 100)} / 100
+                  </summary>
+                  <p>
+                    The original ClimaGrid report engine ranks each available indicator against
+                    other assets with that measurement. The highest of these percentiles gives a
+                    separate, fleet-relative comparison.
+                  </p>
+                </details>
+              )}
+              <p className="wf-hint">
+                {isDemo
+                  ? 'Synthetic hourly weather'
+                  : asset.source || 'No current-day weather source'}{' '}
+              </p>
+            </section>
           </section>
           {asset.history.some((p) => p.score !== null) && (
             <section className="wf-detail-section">
@@ -254,13 +283,6 @@ export function AssetDetail({
       {tab === 'inspection' && (
         <div className="wf-drawer-body">
           <form onSubmit={save} className="wf-inspection-form" onChange={() => setSaved('')}>
-            <div className="wf-action-note">
-              <ClipboardList size={17} />
-              <div>
-                <strong>Field review</strong>
-                <p>{asset.action}</p>
-              </div>
-            </div>
             <label>
               Inspection status
               <select value={status} onChange={(e) => setStatus(e.target.value as Status)}>

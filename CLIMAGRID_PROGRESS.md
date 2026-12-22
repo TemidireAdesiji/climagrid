@@ -1,0 +1,10 @@
+# ClimaGrid local implementation log
+
+Baseline ae05dbbe4948bb69274fdabcfb3111bdfbf31459, verified via git ls-remote origin. Fresh clean checkout. Local branch feat/local-weather-review. The seven Dependabot branches and feat/forecasting-dl remain untouched. The latter is six commits behind, two ahead and adds an optional LSTM/calibration benchmark for daily targets, with no gridpoint store or UI to reuse. No existing edits, website changes, version bump or remote writes.
+
+Environment Python 3.12.14, Node 24.22.3, npm 11.19.1, system Chromium 156.0.8078.79. Use source .venv/bin/activate and pip install -e ".[dev,operations]". Web commands run inside web with npm ci and PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium. Baseline build and 10 browser tests passed. Screenshots in /workspace/before, 1440, 768 and 390 px, all seven pages plus drawer, switch, import, weather, empty and partial. Found redundant subtitles, a repeated method block, overflow within phone tables and a crowded date strip.
+
+## A in progress
+Acceptance and risks — reproduce Peshastin 96 vs 87 first. Preserve exact UTC dates, distinguish driver/score gaps, restore focus and filters, verify inspection saves, six arithmetic checks and responsive layout. No schema change. Next run the new browser fixture against baseline.
+
+A verified. Baseline pytest tests/ -m "not integration" -q --tb=short gave 265 passed, 1 optional skip, 10 live deselected. Installed .[report] and ran pytest tests/test_outputs/test_report.py (11 passed). Ruff and mypy clean. npm run test:e2e -- outlook -g Peshastin failed twice on the missing dated section before implementation. After changes npm run test:e2e (includes build) passed 15, including six arithmetic checks, both time zones, keyboard, edit and missing point cases. pytest tests/test_operations -q --no-cov passed 18. Inspected /workspace/phaseA at all three widths. Changed App, Forecast, AssetRecord, shared, ui, Overview, AssetRegister, Reports, Methodology, workflows.css, outlook.spec.ts and docs/operations.md. Reopen DL-107 Aug 19 from Stress forecast. Roll back with the baseline web build. No new requests or storage.

@@ -153,11 +153,7 @@ function AssetList({ data, inspections, onAsset, onImport, onWeather }: AssetLis
             </div>
           )
         }
-      >
-        {inspections
-          ? 'Review exposure, plan inspections, and record field findings.'
-          : 'Explore the equipment, observations, and inspection history in your workspace.'}
-      </PageHeading>
+      />
       {inspections && (
         <div className="wf-status-filters" role="group" aria-label="Inspection status">
           {(Object.keys(statusNames) as Status[]).map((s) => {

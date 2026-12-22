@@ -929,3 +929,19 @@
   margin: 13px 0 0;
   font-size: 11px;
 }
+.wf-drawer-body > section[aria-label] > h3 { font-size: 15px; margin: 0 0 10px; }
+.outlook-evidence p { margin: 0 0 10px; color: var(--muted); }
+.outlook-evidence .wf-score-block { background: #f4f2ff; border-color: #d6d1fa; }
+.outlook-evidence .wf-score-number { color: var(--accent); }
+.method-note summary { cursor:pointer; font-weight:600; }
+@media (max-width: 600px) {
+  .wf-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path: inset(50%); }
+  .wf-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:12px; gap:6px; border-top:1px solid var(--line); }
+  .wf-table tbody td, .wf-table tbody td:first-child { border:0; padding:0; min-width:0; overflow-wrap:anywhere; }
+  .wf-table td:nth-child(3) { grid-area:1/2; }
+  .wf-table td:last-child { display:none; }
+  .wf-table td:has(.wf-action-text) { grid-column:1/-1; }
+  .day-strip {display:grid; grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
+  .day-strip button {min-width:0;padding:8px 2px;}
+  .day-strip small span {display:none;}
+}

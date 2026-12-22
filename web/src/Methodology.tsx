@@ -48,10 +48,7 @@ const indicators = [
 export function Methodology({ data }: { data: Workspace }) {
   return (
     <>
-      <PageHeading
-        title="Methodology"
-        subtitle="How ClimaGrid translates weather into inspection screening evidence."
-      />
+      <PageHeading title="Methodology" />
       <div className="method-grid">
         <section className="panel method-body">
           <span className="section-symbol">
@@ -111,10 +108,10 @@ export function Methodology({ data }: { data: Workspace }) {
             <dd>{data.forecast_method}</dd>
           </dl>
           <p>
-            The demonstration uses synthetic data that do not represent actual utility infrastructure
-            or operational records. A utility can import forecast
-            inputs, or use the seven-day persistence baseline from its most recent scores. Neither
-            method supplies calibrated prediction intervals.
+            The demonstration uses synthetic data that do not represent actual utility
+            infrastructure or operational records. A utility can import forecast inputs, or use the
+            seven-day persistence baseline from its most recent scores. Neither method supplies
+            calibrated prediction intervals.
           </p>
         </section>
       </div>
@@ -123,7 +120,6 @@ export function Methodology({ data }: { data: Workspace }) {
         <div className="panel-head">
           <div>
             <h2>Screening indicators</h2>
-            <p>Four daily indicators derived from the open-source computational engine</p>
           </div>
         </div>
         <div className="indicator-grid">
@@ -172,10 +168,14 @@ export function Methodology({ data }: { data: Workspace }) {
               <Layers3 size={13} />
               Apache 2.0 source <ExternalLink size={12} />
             </a>
-            <a href={`mailto:${contact}?subject=ClimaGrid%20engineering%20feedback&body=Synthetic%20case%20ID%3A%0AExpected%3A%0AObserved%3A%0ALimitations%3A%0AExclude%20all%20utility%20data.`}>
+            <a
+              href={`mailto:${contact}?subject=ClimaGrid%20engineering%20feedback&body=Synthetic%20case%20ID%3A%0AExpected%3A%0AObserved%3A%0ALimitations%3A%0AExclude%20all%20utility%20data.`}
+            >
               Email feedback
             </a>
-            <a href={`mailto:${contact}?subject=ClimaGrid%20controlled%20pilot&body=Please%20describe%20your%20objective%20without%20sensitive%20data.`}>
+            <a
+              href={`mailto:${contact}?subject=ClimaGrid%20controlled%20pilot&body=Please%20describe%20your%20objective%20without%20sensitive%20data.`}
+            >
               Request a pilot
             </a>
             <a href="/maps/SOURCES.txt" target="_blank" rel="noreferrer">

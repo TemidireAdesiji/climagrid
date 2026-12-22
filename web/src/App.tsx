@@ -212,6 +212,9 @@ function WorkspaceDialog({
   )
 }
 
+type Selection =
+  { origin: 'register'; id: string } | { origin: 'outlook'; id: string; date: string }
+
 export default function App() {
   const [page, setPage] = useState<Page>(currentPage)
   const [data, setData] = useState<Workspace | null>(null)
@@ -219,7 +222,7 @@ export default function App() {
     [attempt, setAttempt] = useState(0)
   const [showNav, setShowNav] = useState(false),
     [switching, setSwitching] = useState(false)
-  const [detail, setDetail] = useState<string | null>(null),
+  const [detail, setDetail] = useState<Selection | null>(null),
     [importKind, setImportKind] = useState<ImportKind | null>(null)
   const [publicWeather, setPublicWeather] = useState(false)
   const [announcement, setAnnouncement] = useState('')
@@ -295,6 +298,7 @@ export default function App() {
     }
   }, [showNav])
   const onUpdate = (v: Workspace) => {
+    if (data?.mode !== v.mode) setDetail(null)
     setData(v)
     setAnnouncement('Workspace updated')
   }
@@ -302,7 +306,7 @@ export default function App() {
     setImportKind(kind)
     setAnnouncement('')
   }
-  const selected = data?.assets.find((a) => a.asset_id === detail)
+  const selected = data?.assets.find((a) => a.asset_id === detail?.id)
   const openWorkspace = () => {
     setShowNav(false)
     setSwitching(true)
@@ -310,7 +314,13 @@ export default function App() {
   const currentTitle = pages[page].label
   const needsReview = data?.assets.filter(isReview).length ?? 0
   const props = data
-    ? { data, onAsset: setDetail, onImport, onUpdate, onWeather: () => setPublicWeather(true) }
+    ? {
+        data,
+        onAsset: (id: string) => setDetail({ origin: 'register', id }),
+        onImport,
+        onUpdate,
+        onWeather: () => setPublicWeather(true),
+      }
     : null
   return (
     <div className="app-shell">
@@ -419,11 +429,14 @@ export default function App() {
           {data && (
             <div className="header-right">
               <button
+                aria-label={
+                  data.mode === 'demo' ? 'Demo workspace · Synthetic demo' : 'Utility workspace'
+                }
                 className={'mode-pill ' + (data.mode === 'demo' ? '' : 'utility-pill')}
                 onClick={openWorkspace}
               >
                 {data.mode === 'demo' ? <FlaskConical size={13} /> : <Grid2X2 size={13} />}{' '}
-                {data.mode === 'demo' ? 'Demo workspace' : 'Utility workspace'}
+                {data.mode === 'demo' ? 'Synthetic demo' : 'Utility workspace'}
               </button>
               <span className="header-separator" />
               <span className="data-date">
@@ -446,7 +459,9 @@ export default function App() {
             </aside>
           )}
           {data?.mode === 'demo' && data.as_of && (
-            <p className="mobile-scenario-date">Reference scenario date · {dateLabel(data.as_of)}</p>
+            <p className="mobile-scenario-date">
+              Reference scenario date · {dateLabel(data.as_of)}
+            </p>
           )}
           {!data && (
             <div className="load-state" role="status">
@@ -479,7 +494,12 @@ export default function App() {
               {page === 'assets' && <Inventory {...props} />}
               {page === 'inspections' && <Inspections {...props} />}
               {page === 'forecast' && (
-                <ForecastPage data={data} onImport={onImport} onAsset={setDetail} />
+                <ForecastPage
+                  data={data}
+                  onImport={onImport}
+                  key={data.mode}
+                  onAsset={(id, date) => setDetail({ origin: 'outlook', id, date })}
+                />
               )}
               {page === 'reports' && <Reports {...props} />}
               {page === 'methodology' && <Methodology data={data} />}
@@ -488,7 +508,14 @@ export default function App() {
         </main>
       </div>
       {switching && data && (
-        <WorkspaceDialog data={data} onClose={() => setSwitching(false)} onChange={onUpdate} />
+        <WorkspaceDialog
+          data={data}
+          onClose={() => setSwitching(false)}
+          onChange={(v) => {
+            setDetail(null)
+            onUpdate(v)
+          }}
+        />
       )}
       {importKind && data && (
         <ImportDialog
@@ -509,6 +536,7 @@ export default function App() {
         <AssetDetail
           data={data}
           asset={selected}
+          outlookDate={detail?.origin === 'outlook' ? detail.date : undefined}
           onClose={() => setDetail(null)}
           onUpdate={onUpdate}
         />
