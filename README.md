@@ -5,8 +5,8 @@
 <h1 align="center">climagrid</h1>
 
 <p align="center">
-  <strong>Screen environmental exposure across your electric utility’s equipment register.</strong><br>
-  ClimaGrid is an Apache 2.0 dashboard and Python toolkit for utility engineers, maintenance planners and researchers.
+  <strong>Use weather data to prioritize inspections of power lines and transformers.</strong><br>
+  ClimaGrid is an open-source dashboard and Python toolkit for electric cooperatives, municipal utilities and grid researchers.
 </p>
 
 <p align="center">
@@ -21,50 +21,54 @@
 
 ---
 
+[Try the synthetic demo](https://climagrid-demo.fly.dev/) · [Run locally](docs/operations.md#start-the-dashboard) · [Use Python](#quick-start) · [Verify the calculations](docs/evaluation.md)
+
+## Why this matters for U.S. grid resilience
+
+**High winds are forecast and a crew can inspect ten sites. Which ten should the planner put on the list?**
+
+ClimaGrid’s [72-hour wind review](docs/operations.md#opt-in-nws-retrieval) matches National Weather Service forecasts to points on overhead distribution lines. The planner can rank sites by forecast gusts, check for gaps in coverage and save a shortlist alongside the utility’s usual inspection priorities.
+
+The United States has [830 electric distribution cooperatives](https://www.electric.coop/electric-cooperative-fact-sheet) and [about 2,000 public power utilities](https://www.publicpower.org/our-members). The [U.S. Department of Energy](https://www.energy.gov/sites/default/files/2024-07/48726_DOE_OE_TDC_Distribution_Grid_Codes_Pathways_RELEASE_508.pdf#page=11) notes that smaller utilities may have fewer resources for advanced planning and analysis.
+
+**ClimaGrid’s goal is to make weather-informed inspection planning practical for smaller utilities across the country.** A rural cooperative and a municipal utility can use the same open code and [pilot protocol](#evaluating-impact) without building separate weather data systems from scratch. They can compare aggregate findings per inspection across climates and seasons while keeping their equipment maps and field records private.
+
 ## Operations dashboard
-
-A maintenance planner can open ClimaGrid in a browser, review the territory map, inspect the evidence for an asset and prepare a field brief. The offline demonstration models a representative utility network in central Washington with 48 assets, 30 days of hourly weather and a seven-day outlook. The data are synthetic and do not represent actual utility infrastructure or operational records.
-
-For a utility pilot, import the equipment register, load public NASA POWER history or upload local measurements, and record inspections under the utility’s own asset IDs. The packaged dashboard runs on a trusted workstation. [Start the operations dashboard](docs/operations.md)
 
 [![ClimaGrid dashboard showing the synthetic Cascade Electric territory, ranked inspection priorities and stress outlook](docs/assets/operations-overview.png)](docs/operations.md)
 
+[Try the offline demo](docs/operations.md#walk-through-a-shift) with 48 synthetic assets in central Washington, 30 days of hourly weather and a seven-day outlook. Select a site on the map to inspect the readings behind its score, check for missing hours and prepare a field brief. The demo contains no real utility records.
+
+For a pilot, use the [local dashboard](docs/operations.md#start-the-dashboard) on an approved workstation. Import an equipment register and local measurements, or request NASA POWER weather history. The optional wind review requires local workspace mode. Online weather requests send location information to the provider. Use only synthetic data in a [public demo](docs/public_demo.md).
+
 ## Evaluate ClimaGrid
 
-See the [public deployment guide](docs/public_demo.md) for the isolated demo image and its security limits. Use only synthetic data on a public service.
+Exposure scores describe weather and environmental conditions at a site. They cannot tell you whether equipment is damaged or likely to fail. The utility retains responsibility for inspection and work decisions.
 
-Start with **Methodology → Verify the calculations**. Six synthetic cases include hand calculations, missing observations and text IDs with leading zeros. Download the kit and compare the results in your GIS or with `climagrid screen`. A separate public-weather experiment tests the optional forecast model against simple baselines.
+| Question | What you can check |
+| --- | --- |
+| Can I reproduce the calculations? | Open **Methodology → Verify the calculations**. The [evaluation kit](docs/evaluation.md) includes six synthetic cases with hand calculations, missing readings and IDs with leading zeros. Compare the results in your GIS or with `climagrid screen`. |
+| What assumptions affect the scores? | The [engineering audit](docs/engineering_audit.md) documents the equations, data checks, corrections to earlier results and limits of each indicator. |
+| How well does the optional Python model forecast exposure? | The [public weather benchmark](docs/validation_notes.md) compares a temperature-based indicator against two simple forecasts at three U.S. locations. It uses no equipment or outage records. |
 
-- [Independent evaluation and GIS exchange](docs/evaluation.md) covers file-based workflows alongside existing systems, including considerations for NISC and Esri users.
-- [Engineering audit](docs/engineering_audit.md) describes the equations, data-quality checks, changes to earlier results and open questions.
-- [Validation notes](docs/validation_notes.md) include reproducible forecast results and limitations.
+Use the [source build](docs/operations.md#run-from-source) for the dashboard and evaluation workflows. See the [GIS exchange guide](docs/evaluation.md#how-to-work-alongside-existing-systems) for file transfers involving NISC, Esri and other systems. The PyPI badge and published documentation describe the released package.
 
-Use the branch build for this evaluation. The PyPI badge and published documentation describe released software.
+## Python toolkit
 
-## What it does
+The Python toolkit matches equipment locations to data from [five federal sources](#data-sources). It returns a DataFrame of [environmental stress features](#environmental-stress-features), with one row per asset and timestamp. Engineers can join these features to maintenance records. Researchers can use the same calculations to compare heat, freeze-thaw cycles and other exposures across regions.
 
-climagrid pulls from five open-source federal data sources, joins the data to your asset locations, and computes grid stress features ready to drop into any model or spreadsheet. One call in, one DataFrame out.
-
-The optional [forecasting module](docs/forecasting.md) estimates future daily feature values. Interval calibration is optional. Always check observed coverage and forecast origin dates.
+The optional [forecasting module](docs/forecasting.md) estimates future daily feature values. Check the forecast dates and how often the reported intervals contain the observed values.
 
 ![climagrid pipeline](https://raw.githubusercontent.com/TemidireAdesiji/climagrid/main/docs/assets/pipeline.png)
 
 ---
 
-## Who this is for
-
-- **Rural electric cooperatives** and **municipal utilities** that want to start using weather and environmental data in their maintenance planning but don't have a data-science team to build the pipeline.
-- **Utility engineers** who already run predictive-maintenance or anomaly-detection models and want to add environmental stress features to them as additional inputs.
-- **Researchers and journalists** studying grid resilience and rural energy equity.
-
----
-
 ## Quick start
 
-For the Python API, install the core package:
+Install the core package and PyArrow for Parquet export. The example below requests weather data from NASA POWER. Use public or synthetic coordinates unless your utility has approved sharing locations.
 
 ```bash
-pip install climagrid
+pip install climagrid pyarrow
 ```
 
 ```python
@@ -83,16 +87,16 @@ df.to_parquet("stress_features.parquet")
 
 ![climagrid terminal demo](https://raw.githubusercontent.com/TemidireAdesiji/climagrid/main/docs/assets/demo.gif)
 
-You now have a file you can join to your maintenance records and feed into whatever model or spreadsheet you already use. See the [quickstart notebook](https://github.com/TemidireAdesiji/climagrid/blob/main/examples/quickstart.ipynb) for a worked example.
+Match rows to maintenance records by asset ID and time. See the [quickstart notebook](https://github.com/TemidireAdesiji/climagrid/blob/main/examples/quickstart.ipynb) for a worked example.
 
-Prefer a ready-to-read deliverable over a DataFrame? One command turns an asset list into a ranked inspection report (PDF) and an inspection-list CSV, no Python required:
+To generate a ranked PDF report and a CSV inspection list from the command line, install the report extra and the native libraries required by WeasyPrint.
 
 ```bash
 pip install "climagrid[report]"
 climagrid report --assets my_assets.csv --start 2024-07-01 --end 2024-07-31
 ```
 
-The original report ranks each site by its highest within-feature percentile of period peaks. This relative rank depends on the comparison group. For the dashboard’s daily screening policy use `climagrid screen`. Both methods screen exposure and require separate evidence about actual equipment condition.
+The original report ranks each site by its highest within-feature percentile of period peaks. This relative rank depends on the comparison group. For the dashboard’s daily screening policy, use [`climagrid screen`](docs/evaluation.md#reproduce-with-the-sdk-or-cli). Both methods screen exposure and require separate evidence about actual equipment condition.
 
 ![Asset thermal stress map, 33 real substations across 7 U.S. states](https://raw.githubusercontent.com/TemidireAdesiji/climagrid/main/docs/assets/quickstart_map.png)
 
@@ -119,7 +123,7 @@ forecast = climagrid.forecast(
 # → per-asset, per-horizon p10 / p50 / p90 stress forecasts
 ```
 
-In a [three-location public benchmark](docs/validation_notes.md), average skill for the temperature-based proxy was positive at all seven leads. The model lost to persistence at short leads in one test window and its nominal 80% interval covered about 74% at day seven.
+The [public benchmark](docs/validation_notes.md#public-forecast-replay) tests one temperature-based indicator at three locations, one each in Washington, Texas and Minnesota. Averaged across four test periods in 2024, forecast skill was positive against both persistence and climatology at all seven horizons. In one period, carrying forward the latest value worked better one and two days ahead. At day seven, the model’s 80% interval contained 73.9% of observed values on average.
 
 ---
 
@@ -155,11 +159,11 @@ All sources are free and publicly accessible. NOAA NCEI requires a free API toke
 
 | Tool | What it does | How climagrid is different |
 |---|---|---|
-| atlite (PyPSA) | Turns weather into renewable-generation forecasts | climagrid focuses on environmental stress on equipment, not generation |
-| ERAD (NREL) | Estimates damage from one-time disasters (hurricanes, floods) | climagrid produces continuous stress features for day-to-day maintenance |
-| OpenSTEF | Forecasts feeder load using weather inputs | climagrid produces environmental stress features, not load forecasts |
-| NRECA OMF | Simulates rural-coop feeders to evaluate new technologies | climagrid feeds maintenance models, not feeder simulators |
-| EEweather (OpenDSM) | Pulls NOAA temperature for energy-efficiency baselines | climagrid integrates five federal sources and produces grid-stress features |
+| atlite (PyPSA) | Turns weather into renewable-generation forecasts | ClimaGrid estimates weather exposure at equipment locations |
+| ERAD (NREL) | Estimates damage from one-time disasters (hurricanes, floods) | ClimaGrid produces time series for routine maintenance planning |
+| OpenSTEF | Forecasts feeder load using weather inputs | ClimaGrid estimates environmental stress indicators for individual assets |
+| NRECA OMF | Simulates rural-coop feeders to evaluate new technologies | ClimaGrid supplies environmental inputs to maintenance models |
+| EEweather (OpenDSM) | Pulls NOAA temperature for energy-efficiency baselines | ClimaGrid combines five federal sources to screen equipment exposure |
 
 See the [full related-work review](https://github.com/TemidireAdesiji/climagrid/blob/main/docs/related_work.md).
 
@@ -167,11 +171,19 @@ See the [full related-work review](https://github.com/TemidireAdesiji/climagrid/
 
 ## Evaluating impact
 
-A utility can measure review time, data quality and field findings in a local trial. Benefits and costs depend on that evidence. See the [pilot measurement guide](docs/national_impact.md).
+**Does a weather-informed shortlist lead to more confirmed problems per inspection than the utility’s usual approach?** A utility can test this during a [local pilot](docs/national_impact.md).
+
+1. **Before inspections**, [save the utility’s list and the wind review list](docs/operations.md#recording-findings-and-comparing-fixed-lists) with the same number of inspection slots. Agree on what counts as a finding that requires action and when follow-up ends.
+2. **During the trial**, record review time and field findings. Keep missed visits and inconclusive inspections separate from confirmed negative results. Check a sample of sites outside both lists.
+3. **After follow-up**, report the total sites on each list, the number with confirmed problems and the number with unknown outcomes. Compare rates directly only when both lists are fully verified.
+
+The experimental [line corridor study](docs/corridors.md) takes this comparison further. It tests how soil moisture, tree cover and seasonal leaf conditions break ties between lines with the same wind exposure. Researchers can set aside entire storms and regions to check whether findings hold elsewhere. The example uses two synthetic lines. The study leaves operational priorities unchanged.
+
+[Current evidence](docs/validation_notes.md) does not establish fewer outages, cost savings or longer equipment life. For [technical feedback or pilot inquiries](docs/evaluation.md#technical-feedback-and-pilot-inquiries), please share only synthetic examples.
 
 ## Citation
 
-If you use climagrid in research, regulatory filings, or utility planning, please cite it using the metadata in [CITATION.cff](https://github.com/TemidireAdesiji/climagrid/blob/main/CITATION.cff), or:
+For research, regulatory filings or utility planning, use the citation below or the metadata in [CITATION.cff](https://github.com/TemidireAdesiji/climagrid/blob/main/CITATION.cff).
 
 ```
 Adesiji, T. (2026). climagrid: Open-source environmental stress feature toolkit
@@ -183,7 +195,9 @@ https://doi.org/10.5281/zenodo.20256535
 
 ## Contributing
 
-climagrid welcomes contributions from utility engineers, data scientists, and researchers. See [CONTRIBUTING.md](https://github.com/TemidireAdesiji/climagrid/blob/main/CONTRIBUTING.md) for how to add a new data source adapter or stress feature. Project governance is documented in [GOVERNANCE.md](https://github.com/TemidireAdesiji/climagrid/blob/main/GOVERNANCE.md).
+ClimaGrid is an independent open-source project. Temidire Adesiji leads engineering and Tomiwa Adebayo leads utility partnerships and strategy. [Meet the team](https://climagrid.dev/)
+
+ClimaGrid welcomes contributions from utility engineers, data scientists and researchers. See [CONTRIBUTING.md](https://github.com/TemidireAdesiji/climagrid/blob/main/CONTRIBUTING.md) for how to add a new data source adapter or stress feature. Project governance is documented in [GOVERNANCE.md](https://github.com/TemidireAdesiji/climagrid/blob/main/GOVERNANCE.md).
 
 ---
 
